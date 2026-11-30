@@ -13,7 +13,7 @@ assert spec and spec.loader
 script = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(script)
 
-VALUES = {name: f"value-of-{name}" for name in script.SECRETS}
+VALUES = {name: f"value-of-{name}" for name in script.SLOTS}
 
 
 @pytest.fixture
@@ -68,7 +68,7 @@ def test_a_failed_store_or_sign_in_exits_1_without_the_error_text(
 ):
     _, failing = gcloud
     failing.add("drive-client-secret")
-    monkeypatch.setattr(script, "missing_secrets", lambda project: [])
+    monkeypatch.setattr(script, "unreachable_slots", lambda project: [])
     assert main() == 1
 
     def refuse(path):

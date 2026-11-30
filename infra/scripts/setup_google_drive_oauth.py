@@ -32,7 +32,7 @@ def gcloud(*args: str, value: str | None = None) -> bool:
     return done.returncode == 0
 
 
-def missing_secrets(project: str) -> list[str]:
+def unreachable_slots(project: str) -> list[str]:
     return [
         name
         for name in SECRETS
@@ -81,10 +81,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     # Before the browser opens: a sign-in that can't be stored is wasted.
-    missing = missing_secrets(args.project)
-    if missing:
+    unreachable = unreachable_slots(args.project)
+    if unreachable:
         print(
-            f"Can't reach {', '.join(missing)} in {args.project}: apply Terraform "
+            f"Can't reach {', '.join(unreachable)} in {args.project}: apply Terraform "
             "first, and check your gcloud login."
         )
         return 1
