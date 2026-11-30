@@ -34,9 +34,8 @@ def record_import_confirmations(ctx: RunContext) -> None:
     The Drive protocol is delete-as-ack: a delivered file that is gone
     from the folder was imported into Infinite Campus. This lists the
     folder, and for each Delivered file not already ImportConfirmed:
-    absent -> append ImportConfirmed; still present past
-    IMPORT_REMINDER_DAYS -> a warning (true absence alerting waits for a
-    weekly cadence, per alerts.tf).
+    absent -> append ImportConfirmed. (Files left too long are the
+    canary's business: `overdue_files`.)
 
     Entirely best-effort: any failure is logged and swallowed, because a
     confirmation check must never sink a delivery run.
@@ -45,8 +44,6 @@ def record_import_confirmations(ctx: RunContext) -> None:
         return
 
     try:
-        # Delivered files carry the district-local date they were made on.
-        now = ctx.local_now().replace(tzinfo=None)
         history = ctx.history()
         outstanding = set(history.deliveries()) - history.confirmed_imports()
         if not outstanding:
@@ -56,21 +53,32 @@ def record_import_confirmations(ctx: RunContext) -> None:
         logger.warning("import-confirmation check skipped (%s)", type(error).__name__)
         return
 
-    reminder_days = ctx.settings.import_reminder_days
-    for filename in sorted(outstanding):
-        if filename not in present:
-            append_event(
-                ctx.ledger, events.import_confirmed(filename, "deleted from Drive")
+    for filename in sorted(outstanding - present):
+        append_event(
+            ctx.ledger, events.import_confirmed(filename, "deleted from Drive")
+        )
+        logger.info("Import confirmed (deleted from Drive): %s", filename)
+
+
+def overdue_files(ctx: RunContext) -> dict[str, int]:
+    """Files in the import queue for IMPORT_REMINDER_DAYS or more: name ->
+    age in days, oldest first. Read from the folder, not the ledger, whose
+    recent months would let the oldest files drop out of sight. A listing
+    failure propagates."""
+    assert ctx.delivery is not None
+    # Delivered files carry the district-local date they were made on.
+    now = ctx.local_now().replace(tzinfo=None)
+    overdue = {}
+    for filename in sorted(ctx.delivery.list_filenames()):
+        age = _days_since_prefix_date(filename, now)
+        if age is not None and age >= ctx.settings.import_reminder_days:
+            overdue[filename] = age
+            logger.warning(
+                "Delivered file still awaiting import after %d days: %s",
+                age,
+                filename,
             )
-            logger.info("Import confirmed (deleted from Drive): %s", filename)
-        else:
-            age = _days_since_prefix_date(filename, now)
-            if age is not None and age >= reminder_days:
-                logger.warning(
-                    "Delivered file still awaiting import after %d days: %s",
-                    age,
-                    filename,
-                )
+    return overdue
 
 
 def delivery_files(

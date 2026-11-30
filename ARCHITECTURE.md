@@ -149,8 +149,8 @@ Deliveries land in one flat folder as files of at most 25,000 rows
 (`DELIVERY_FILE_ROWS`), schools mixed, named
 `YYYY-MM-DD_HHMM_<new|refresh>_NN-of-MM.csv` in district time. A file
 there needs importing into Infinite Campus; staff delete it once done. A
-delivered file that disappears is recorded as ImportConfirmed; one
-lingering past 7 days is a logged warning. The `drive.file` scope sees
+delivered file that disappears is recorded as ImportConfirmed; the canary
+emails about any lingering 7 days or more. The `drive.file` scope sees
 only the pipeline's own files. `refresh` fetches every school's latest
 results (no roster goes out), delivers all of them, and rebuilds the known
 set; safe any time because IC imports are idempotent.
@@ -165,7 +165,7 @@ set; safe any time because IC imports are idempotent.
 - A refused login (wrong or expired credentials) fails a period at once;
   only transient errors (timeouts, 5xx) are waited out. The canary (every
   Monday and the day before each run) runs every check, MIIC, the known
-  set, and IC, and names each one that fails.
+  set, IC, and the Drive folder, and names each one that fails.
 - AISR lists one results entry per school and keeps the previous one for
   days after a run (seen 2026-10-01), so freshness is judged by upload
   time against the school's submission.
@@ -179,6 +179,7 @@ set; safe any time because IC imports are idempotent.
 - Alerts email only when a human must act, and say what happened and
   what to do: a failed run or canary (the job prints a headline and a
   fix, `runtime/advice.py`, which become the email's subject and body),
+  delivered files nobody has imported,
   a crash that repeats, a failed launch, or 12 hours without any
   execution. Nothing on success or while waiting; no "resolved" emails.
 - CI: pytest (including e2e and the architecture rules), ruff,

@@ -519,6 +519,39 @@ def test_canary_fails_when_any_listing_fails(world, capsys):
     }
 
 
+def test_canary_alerts_on_overdue_files_without_failing(world, capsys):
+    name = "2020-01-01_0321_new_01-of-01.csv"
+    world.drive.files[name] = ""
+
+    code, result = world.run("canary", capsys)
+
+    assert (code, result["status"]) == (0, "success")
+    assert result["severity"] == "WARNING"
+    assert "1 file waiting to be imported" in result["action_needed"]
+    assert name in result["what_to_do"]
+    assert world.latest_run_events()[-1]["data"]["overdue_files"] == 1
+
+
+def test_canary_reports_overdue_files_alongside_a_failure(world, capsys):
+    world.drive.files["2020-01-01_0321_new_01-of-01.csv"] = ""
+    world.aisr.faults.login_refused = True
+
+    code, result = world.run("canary", capsys)
+
+    assert code == 1
+    assert result["action_needed"] == "MIIC refused the pipeline's login"
+    assert "1 file waiting to be imported" in result["what_to_do"]
+
+
+def test_canary_fails_when_the_import_queue_cannot_be_listed(world, capsys):
+    world.drive.list_error = ConnectionError("drive down")
+
+    code, result = world.run("canary", capsys)
+
+    assert code == 1
+    assert result["failed_checks"] == ["ImportQueueCheckFailed"]
+
+
 def test_canary_fails_on_a_missing_master(world, capsys):
     world.bucket.write(KNOWN_MARKER, '{"records": 1}')
 

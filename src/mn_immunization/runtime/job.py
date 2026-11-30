@@ -25,7 +25,7 @@ import traceback
 from collections.abc import Callable, Mapping
 from pathlib import Path
 
-from mn_immunization.runtime.advice import advise
+from mn_immunization.runtime.advice import advise, advise_overdue
 from mn_immunization.runtime.composition import build_services
 from mn_immunization.workflow.cycles import (
     run_canary_cycle,
@@ -92,26 +92,37 @@ def main(
         }
     # waiting: the period continues on the next tick; idle: none is open.
     ok = ("success", "skipped", "waiting", "idle")
+    overdue = result.get("overdue")
     if result.get("status") in ok:
-        print(json.dumps(result))
+        if overdue:
+            # Nothing failed, but a human must act: alert, and exit 0.
+            _report(result, *advise_overdue(overdue), severity="WARNING")
+        else:
+            print(json.dumps(result))
         return 0
     headline, what_to_do = advise(result, settings.data_bucket)
     also = result.get("failed_checks", [])[1:]
     if also:
         what_to_do += f" Also failing: {', '.join(also)}."
+    if overdue:
+        # One line, one email: a second would be rate-limited away.
+        what_to_do += f" Also: {' '.join(advise_overdue(overdue))}"
     _report(result, headline, what_to_do)
     return 1
 
 
-def _report(result: dict, headline: str, what_to_do: str) -> None:
-    """The one line a failure prints. Cloud Logging reads `severity` and
-    `message` from it; the action-needed alert (infra alerts.tf) emails
-    `action_needed` as the subject and `what_to_do` as the body."""
+def _report(
+    result: dict, headline: str, what_to_do: str, severity: str = "ERROR"
+) -> None:
+    """The one line a result that needs a human prints. Cloud Logging reads
+    `severity` and `message` from it; the action-needed alert (infra
+    alerts.tf) emails `action_needed` as the subject and `what_to_do` as the
+    body."""
     print(
         json.dumps(
             {
                 **result,
-                "severity": "ERROR",
+                "severity": severity,
                 "message": headline,
                 "action_needed": headline,
                 "what_to_do": what_to_do,
