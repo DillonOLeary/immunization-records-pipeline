@@ -10,6 +10,6 @@ declared by one JSON file in `districts/`. CI validates; a human runs
 - `districts/isd197.json`: the live district
 - `districts/sandbox.json.example`: a throwaway project to rehearse in
 - `bootstrap/`: one-time Workload Identity setup for keyless CI deploys
-- `scripts/setup_google_drive_oauth.py`: mints the Drive secrets
+- `scripts/setup_google_drive_oauth.py`: signs in to Drive, stores its secrets
 
 Secret values never enter Terraform state; Terraform creates empty shells.
