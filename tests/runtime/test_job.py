@@ -8,7 +8,14 @@ import json
 
 import mn_immunization.runtime.job as job
 
-ENV = {"DATA_BUCKET": "test-bucket", "DISTRICT_TIME_ZONE": "America/Chicago"}
+ENV = {
+    "DATA_BUCKET": "test-bucket",
+    "DISTRICT_TIME_ZONE": "America/Chicago",
+    "SCHOOLS": "2542",
+    "AISR_AUTH_URL": "https://auth.test",
+    "AISR_API_URL": "https://api.test",
+    "AISR_UPLOAD_HOST": "s3.test",
+}
 SERVICES = object()  # stands in for Services; the fake cycles only pass it on
 
 

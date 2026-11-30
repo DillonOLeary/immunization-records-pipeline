@@ -36,6 +36,4 @@ class Services:
     new_ledger: Callable[[str], RunLedger]  # run id -> that run's ledger
     objects: ObjectStore
     delivery: Delivery | None  # None: no delivery folder configured
-    # Reads the district's config and binds its adapters: called inside
-    # each cycle, so a bad config is a recorded RunFailed like any other.
-    load_district: Callable[[], District]
+    district: District

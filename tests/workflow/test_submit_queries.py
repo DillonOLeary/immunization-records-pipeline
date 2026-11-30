@@ -16,9 +16,8 @@ import pytest
 
 from mn_immunization.adapters.gcs.ledger import GcsRunLedger
 from mn_immunization.adapters.gcs.storage import GcsObjectStore
-from mn_immunization.adapters.miic.actions import DistrictInfo
 from mn_immunization.adapters.miic.authenticate import AuthenticationError
-from mn_immunization.adapters.miic.client import SchoolUpload, aisr_session
+from mn_immunization.adapters.miic.client import aisr_session
 from mn_immunization.records.hashing import sha256_hex
 from mn_immunization.workflow.layout import roster_path
 from mn_immunization.workflow.ports import School
@@ -51,7 +50,6 @@ def make_ctx(
         if roster_path(school_id) not in bucket.objects:
             bucket.write(roster_path(school_id), "roster rows\n")
         schools.append(School(id=school_id, name=f"School {school_id}"))
-    uploads = dict.fromkeys(SCHOOL_IDS, SchoolUpload("N", "nurse@example.test"))
     return make_run_context(
         tmp_path,
         ledger=ledger_cls(bucket, run_id, now=datetime.now),
@@ -61,8 +59,7 @@ def make_ctx(
             mock_aisr.base_url,
             "test_user",
             password,
-            DistrictInfo(iddis="0197", s3_upload_host="mock-s3-host"),
-            uploads,
+            "mock-s3-host",
         ),
         schools=schools,
     )

@@ -37,6 +37,35 @@ variable "google_drive_folder_id" {
   default     = ""
 }
 
+variable "schools" {
+  description = "AISR school id -> IC calendar code without its school year (\"\" when rosters are uploaded by hand). A wrong code sends a school's students to another school's nurse"
+  type        = map(string)
+}
+
+variable "infinite_campus" {
+  description = "The district's Infinite Campus; empty base_url: rosters are uploaded by hand"
+  type = object({
+    base_url      = string
+    app_name      = string
+    roster_filter = string
+  })
+  default = { base_url = "", app_name = "", roster_filter = "" }
+}
+
+variable "aisr" {
+  description = "MDH's AISR, the same for every district"
+  type = object({
+    auth_url    = string
+    api_url     = string
+    upload_host = string
+  })
+  default = {
+    auth_url    = "https://authenticator4.web.health.state.mn.us"
+    api_url     = "https://aisr-api.web.health.state.mn.us"
+    upload_host = "mdh-aisr-immunization-ingest-us-east-2-100582527228.s3.us-east-2.amazonaws.com"
+  }
+}
+
 variable "schedule" {
   description = "Cron for run: opens a period (rosters go to MIIC, nurses are emailed)"
   type        = string

@@ -62,6 +62,38 @@ def _zone(env: Mapping[str, str]) -> ZoneInfo:
         raise SettingsError("DISTRICT_TIME_ZONE", "is not a known time zone") from None
 
 
+def _required(env: Mapping[str, str], name: str) -> str:
+    # No code defaults for the registry's addresses: nothing can reach
+    # MIIC (and email every nurse) that wasn't told to.
+    value = env.get(name)
+    if not value:
+        raise SettingsError(name, "is not set")
+    return value
+
+
+def _schools(env: Mapping[str, str], with_calendars: bool) -> Schools:
+    """SCHOOLS: `<AISR id>=<IC calendar code>,...`, the code without its
+    school year; just the ids when rosters are uploaded by hand. Strict: a
+    calendar under the wrong school sends its students to the wrong nurse."""
+    schools = []
+    for item in _required(env, "SCHOOLS").split(","):
+        school_id, _, calendar = (part.strip() for part in item.partition("="))
+        if not school_id.isdecimal():
+            raise SettingsError("SCHOOLS", "has a school id that is not a number")
+        if with_calendars and not calendar:
+            raise SettingsError("SCHOOLS", f"has no calendar for school {school_id}")
+        schools.append((school_id, calendar))
+    ids = [school_id for school_id, _ in schools]
+    calendars = [calendar for _, calendar in schools if calendar]
+    if len(set(ids)) < len(ids) or len(set(calendars)) < len(calendars):
+        raise SettingsError("SCHOOLS", "names a school or calendar twice")
+    return tuple(schools)
+
+
+Schools = tuple[tuple[str, str], ...]
+"""(AISR school id, IC calendar code) pairs, in submission order."""
+
+
 @dataclass(frozen=True)
 class Settings:
     data_bucket: str  # DATA_BUCKET: the district's one bucket
@@ -75,12 +107,20 @@ class Settings:
     query_period_format: str = "%Y-%m"  # QUERY_PERIOD_FORMAT
     import_reminder_days: int = 7  # IMPORT_REMINDER_DAYS
     delivery_file_rows: int = 25000  # DELIVERY_FILE_ROWS: rows per Drive file
+    schools: Schools = ()  # SCHOOLS
+    aisr_auth_url: str = ""  # AISR_AUTH_URL: AISR's login (Keycloak)
+    aisr_api_url: str = ""  # AISR_API_URL
+    aisr_upload_host: str = ""  # AISR_UPLOAD_HOST: MDH's ingest bucket
+    ic_base_url: str = ""  # IC_BASE_URL; empty: rosters are uploaded by hand
+    ic_app_name: str = ""  # IC_APP_NAME: the district's IC login app
+    ic_roster_filter: str = ""  # IC_ROSTER_FILTER: the saved ad hoc filter
 
     @classmethod
     def from_env(cls, env: Mapping[str, str]) -> Settings:
         bucket = env.get("DATA_BUCKET")
         if not bucket:
             raise SettingsError("DATA_BUCKET", "is not set")
+        ic = bool(env.get("IC_BASE_URL"))
         return cls(
             data_bucket=bucket,
             time_zone=_zone(env),
@@ -91,4 +131,11 @@ class Settings:
             query_period_format=env.get("QUERY_PERIOD_FORMAT") or "%Y-%m",
             import_reminder_days=_int(env, "IMPORT_REMINDER_DAYS", 7),
             delivery_file_rows=_int(env, "DELIVERY_FILE_ROWS", 25000, minimum=1),
+            schools=_schools(env, with_calendars=ic),
+            aisr_auth_url=_required(env, "AISR_AUTH_URL"),
+            aisr_api_url=_required(env, "AISR_API_URL"),
+            aisr_upload_host=_required(env, "AISR_UPLOAD_HOST"),
+            ic_base_url=env.get("IC_BASE_URL", ""),
+            ic_app_name=_required(env, "IC_APP_NAME") if ic else "",
+            ic_roster_filter=_required(env, "IC_ROSTER_FILTER") if ic else "",
         )

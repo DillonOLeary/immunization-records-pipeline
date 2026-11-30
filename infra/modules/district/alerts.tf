@@ -2,9 +2,9 @@
 # happened and what to do. Nothing on success, nothing while a period
 # waits, and no "resolved" follow-ups.
 #
-# - action_needed: a run or canary failed. The job prints one structured
-#   line on failure (runtime/advice.py): its headline is the subject, its
-#   fix the body.
+# - action_needed: a run or canary failed, or the canary found delivered
+#   files nobody has imported. The job prints one structured line
+#   (runtime/advice.py): its headline is the subject, its fix the body.
 # - job_crashed: the backstop for failures that can't explain themselves
 #   (out of memory, timeout, a broken image). A handled failure closes its
 #   period, so it happens once; a crash leaves the period open and repeats

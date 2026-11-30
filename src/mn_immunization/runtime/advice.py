@@ -82,6 +82,13 @@ BY_ERROR: dict[str, tuple[str, str]] = {
         "Set google_drive_folder_id in infra/districts/<district>.json and "
         "apply, then rerun run.",
     ),
+    "ImportQueueCheckFailed": (
+        "The Drive folder couldn't be checked",
+        "The canary couldn't list the import folder, so the next delivery would "
+        "likely fail too. Check that the 'Immunization Records' folder exists "
+        "and the drive-* secrets still work "
+        "(infra/scripts/setup_google_drive_oauth.py), then run the canary.",
+    ),
     "FetchFailed": (
         "Refresh couldn't fetch every school",
         "Nothing was delivered or replaced. Run refresh again later.",
@@ -135,3 +142,17 @@ def advise(result: dict, bucket: str) -> tuple[str, str]:
         )
     )
     return headline, f"{fix} {status}"
+
+
+def advise_overdue(overdue: dict[str, int]) -> tuple[str, str]:
+    """(headline, what to do) for delivered files left in the Drive folder."""
+    count, oldest = len(overdue), max(overdue.values())
+    files = "file" if count == 1 else "files"
+    listed = ", ".join(f"{name} ({age} days)" for name, age in overdue.items())
+    return (
+        f"{count} {files} waiting to be imported, the oldest {oldest} days",
+        f"Still in the Drive folder: {listed}. Ask whoever imports into "
+        "Infinite Campus to import each one and then delete it. Until then "
+        "nurses don't see those records. This repeats with every canary until "
+        "the folder is clear.",
+    )

@@ -37,6 +37,7 @@ from mn_immunization.workflow.runner import run_to_completion
 from mn_immunization.workflow.services import Services
 from mn_immunization.workflow.steps.delivery import (
     deliver_records,
+    overdue_files,
     record_import_confirmations,
 )
 from mn_immunization.workflow.steps.diff import fetch_all
@@ -56,8 +57,8 @@ def pipeline_run(
     ledger: RunLedger | None = None,
     period: OpenPeriod | None = None,
 ):
-    """Common cycle scaffolding: the run's ledger, config, schools, temp
-    dir, the period it works on (`period`, or the one a submission made
+    """Common cycle scaffolding: the run's ledger, schools, temp dir,
+    the period it works on (`period`, or the one a submission made
     now would belong to), and the guarantee that an escaping exception is
     recorded as RunFailed. For `run` and `tick`, which work on the period,
     it also closes the period, as every other failure does: one alert,
@@ -71,10 +72,10 @@ def pipeline_run(
         period = OpenPeriod(period_key(local, settings.query_period_format), now)
     try:
         with tempfile.TemporaryDirectory() as temp_dir:
-            district = services.load_district()
+            district = services.district
             schools = list(district.schools)
             logger.info(
-                "Loaded configuration for %d schools: %s",
+                "Configured for %d schools: %s",
                 len(schools),
                 ", ".join(s.name for s in schools),
             )
@@ -188,12 +189,15 @@ def run_refresh_cycle(services: Services, trigger: str = "manual") -> dict:
 def run_canary_cycle(services: Services, trigger: str = "scheduled") -> dict:
     """Read-only readiness probe: weekly, and the day before a run.
 
-    Three independent checks, each run even if another fails, so one
+    Independent checks, each run even if another fails, so one
     broken credential cannot hide another:
     - MIIC: log in and list every school's results;
     - the known set: read it whole (a missing or malformed set fails here,
       before a run depends on it);
-    - Infinite Campus, when configured: export and check every roster.
+    - Infinite Campus, when configured: export and check every roster;
+    - the import queue, when configured: list it. Files left there too long
+      (`overdue_files`) need a human at the district, not a fix here, so
+      they are reported without failing the canary.
 
     Stores nothing and emails no one: what it reads stays in memory, and
     only counts and error classes are logged or recorded. Any failure
@@ -230,6 +234,19 @@ def run_canary_cycle(services: Services, trigger: str = "scheduled") -> dict:
             if bad:
                 failed.append("RosterCheckFailed")
 
+        overdue: dict[str, int] = {}
+        if ctx.delivery is not None:
+            try:
+                overdue = overdue_files(ctx)
+            except Exception as error:
+                failed.append("ImportQueueCheckFailed")
+                logger.error(
+                    "Canary: import queue check failed (%s)", type(error).__name__
+                )
+            if overdue:
+                summary["overdue_files"] = len(overdue)
+        report = {"overdue": overdue} if overdue else {}
+
         if failed:
             append_event(
                 ctx.ledger,
@@ -242,8 +259,9 @@ def run_canary_cycle(services: Services, trigger: str = "scheduled") -> dict:
                 "error": failed[0],
                 "failed_checks": failed,
                 **summary,
+                **report,
             }
 
         append_event(ctx.ledger, events.run_completed(**summary))
         logger.info("Canary passed: %s", summary)
-        return {"status": "success", **summary}
+        return {"status": "success", **summary, **report}

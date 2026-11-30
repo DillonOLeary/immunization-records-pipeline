@@ -30,13 +30,14 @@ class AISRActionFailedError(RegistryError):
 
 
 @dataclass(frozen=True)
-class DistrictInfo:
-    """District-scoped values for the roster upload: the district's MDE
-    number (`iddis`) and the MDH ingest bucket host. Configuration, never
-    code: they were once hardcoded to ISD 197."""
+class SchoolUpload:
+    """What AISR holds for a school and signs its upload with. Sent back
+    exactly as AISR has it: a stale copy is refused (HTTP 403, which is
+    how Somerset's changed contact failed in November 2026)."""
 
-    iddis: str
-    s3_upload_host: str
+    classification: str
+    email_contact: str
+    iddis: str  # the district's MDE number
 
 
 @dataclass(frozen=True)
@@ -44,10 +45,8 @@ class SchoolQueryInformation:
     """One school's roster upload: AISR's upload metadata for the school
     plus the local path of the roster file being sent."""
 
-    school_name: str
-    classification: str
     school_id: str
-    email_contact: str
+    upload: SchoolUpload
     query_file_path: str
 
 
@@ -87,6 +86,40 @@ class S3UploadHeaders:
     iddis: str
     host: str
     content_type: str = "text/csv"
+
+
+@_transient_retry
+def get_school_upload(
+    session: requests.Session, base_url: str, access_token: str, school_id: str
+) -> SchoolUpload:
+    """The school's upload metadata, from its AISR record. Read-only.
+    Anything missing raises: an upload must never go out half-labeled."""
+    res = session.get(
+        f"{base_url}/school/{school_id}",
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=60,
+    )
+    if res.status_code != 200:
+        raise AISRActionFailedError(
+            f"HTTP {res.status_code} reading school {school_id}",
+            status_code=res.status_code,
+        )
+    try:
+        body = res.json()
+        if str(body["id"]) != school_id:
+            raise ValueError
+        values = (
+            body["classification"],
+            body["contact"]["email"],
+            body["districtId"],
+        )
+    except (ValueError, KeyError, TypeError):
+        raise AISRActionFailedError(
+            f"unreadable record for school {school_id}"
+        ) from None
+    if not all(isinstance(value, str) and value for value in values):
+        raise AISRActionFailedError(f"incomplete record for school {school_id}")
+    return SchoolUpload(*values)
 
 
 @_transient_retry
@@ -267,7 +300,7 @@ def bulk_query_aisr(
     access_token: str,
     base_url: str,
     query_info: SchoolQueryInformation,
-    district: DistrictInfo,
+    upload_host: str,
 ) -> None:
     """Submit one school's roster as a bulk query: read, sign, then upload.
 
@@ -297,11 +330,11 @@ def bulk_query_aisr(
         session,
         signed_s3_url,
         S3UploadHeaders(
-            classification=query_info.classification,
+            classification=query_info.upload.classification,
             school_id=query_info.school_id,
-            email_contact=query_info.email_contact,
-            iddis=district.iddis,
-            host=district.s3_upload_host,
+            email_contact=query_info.upload.email_contact,
+            iddis=query_info.upload.iddis,
+            host=upload_host,
         ),
         payload,
     )

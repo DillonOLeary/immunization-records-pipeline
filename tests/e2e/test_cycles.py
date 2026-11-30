@@ -15,6 +15,7 @@ from datetime import UTC, datetime
 from google.api_core.exceptions import ServiceUnavailable
 from minnesota_immunization_mock.sample_data import expected_ic_rows, roster_csv
 
+from mn_immunization.workflow import cycles
 from mn_immunization.workflow.layout import KNOWN_MARKER, KNOWN_RECORDS
 from tests.fakes import district_period
 
@@ -277,7 +278,6 @@ def test_a_tick_with_no_open_period_writes_nothing(world, capsys):
     assert code == 0
     assert world.printed[-1] == '{"status": "idle"}'
     assert world.bucket.objects.keys() == {
-        "config/config.json",
         "rosters/2542.csv",
         "rosters/2543.csv",
     }
@@ -331,17 +331,21 @@ def test_a_failed_period_is_retried_by_running_again(world, capsys):
 
 
 def test_a_failure_outside_the_steps_also_closes_the_period(world, capsys, monkeypatch):
-    # An unreadable config fails the tick before any step runs; the period
-    # closes like any other failure, so the next tick is idle instead of
-    # failing (and alerting) again.
+    # An error that escapes the steps closes the period like any other
+    # failure, so the next tick is idle instead of failing (and alerting)
+    # again.
     monkeypatch.setenv("POLL_DEADLINE_SECONDS", "72000")
     world.aisr.faults.stale_listing.update({"2542", "2543"})
     world.run("run", capsys)
-    del world.bucket.objects["config/config.json"]
+
+    def escape(ctx):
+        raise LookupError
+
+    monkeypatch.setattr(cycles, "run_to_completion", escape)
 
     code, result = world.run("tick", capsys)
 
-    assert (code, result["error"]) == (1, "ObjectNotFoundError")
+    assert (code, result["error"]) == (1, "LookupError")
     assert world.latest_event_types()[-2:] == ["PeriodClosed", "RunFailed"]
     assert world.tick(capsys) == 0
     assert world.printed[-1] == '{"status": "idle"}'
@@ -517,6 +521,39 @@ def test_canary_fails_when_any_listing_fails(world, capsys):
         "error": "StagingCheckFailed",
         "failed_checks": ["StagingCheckFailed"],
     }
+
+
+def test_canary_alerts_on_overdue_files_without_failing(world, capsys):
+    name = "2020-01-01_0321_new_01-of-01.csv"
+    world.drive.files[name] = ""
+
+    code, result = world.run("canary", capsys)
+
+    assert (code, result["status"]) == (0, "success")
+    assert result["severity"] == "WARNING"
+    assert "1 file waiting to be imported" in result["action_needed"]
+    assert name in result["what_to_do"]
+    assert world.latest_run_events()[-1]["data"]["overdue_files"] == 1
+
+
+def test_canary_reports_overdue_files_alongside_a_failure(world, capsys):
+    world.drive.files["2020-01-01_0321_new_01-of-01.csv"] = ""
+    world.aisr.faults.login_refused = True
+
+    code, result = world.run("canary", capsys)
+
+    assert code == 1
+    assert result["action_needed"] == "MIIC refused the pipeline's login"
+    assert "1 file waiting to be imported" in result["what_to_do"]
+
+
+def test_canary_fails_when_the_import_queue_cannot_be_listed(world, capsys):
+    world.drive.list_error = ConnectionError("drive down")
+
+    code, result = world.run("canary", capsys)
+
+    assert code == 1
+    assert result["failed_checks"] == ["ImportQueueCheckFailed"]
 
 
 def test_canary_fails_on_a_missing_master(world, capsys):

@@ -4,6 +4,21 @@
   "create_project": false,
   "image": "us-central1-docker.pkg.dev/mn-immun-bd9001/pipeline/job:latest",
   "google_drive_folder_id": "1u7qBBWtl95osXBwFn-O28uolsbtL-nAj",
+  "schools": {
+    "2542": "FHMS",
+    "887": "GEMS",
+    "1958": "HMS",
+    "888": "ME",
+    "889": "MO",
+    "1944": "PK",
+    "890": "SO",
+    "891": "TR"
+  },
+  "infinite_campus": {
+    "base_url": "https://isd197.infinitecampus.org/campus",
+    "app_name": "wstpaul",
+    "roster_filter": "MIIC Oct 2023"
+  },
   "schedule": "9 2 13,28 * *",
   "canary_schedule": "9 2 12,27 * 1",
   "period_format": "%Y-%m-{half}",

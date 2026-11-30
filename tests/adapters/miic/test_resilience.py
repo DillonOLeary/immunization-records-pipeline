@@ -15,7 +15,6 @@ from tenacity import wait_none
 from mn_immunization.adapters.miic import authenticate
 from mn_immunization.adapters.miic.actions import (
     AISRActionFailedError,
-    DistrictInfo,
     S3UploadHeaders,
     _get_put_url,
     _put_file_to_s3,
@@ -25,7 +24,7 @@ from mn_immunization.adapters.miic.actions import (
 from mn_immunization.adapters.miic.client import aisr_session
 from mn_immunization.workflow.ports import RegistryError, RegistryLoginError
 
-DISTRICT = DistrictInfo(iddis="0197", s3_upload_host="mock-s3-host")
+UPLOAD_HOST = "mock-s3-host"
 
 CANARY_BODY = "Zelda Canaryfield 1999-12-31"
 
@@ -249,7 +248,7 @@ def test_failed_logout_does_not_mask_the_error_that_ended_the_session(monkeypatc
     monkeypatch.setattr("mn_immunization.adapters.miic.client.logout", broken_logout)
 
     with pytest.raises(KeyError):
-        with aisr_session("https://auth", "https://api", "u", "p", DISTRICT, {}):
+        with aisr_session("https://auth", "https://api", "u", "p", UPLOAD_HOST):
             raise KeyError("the real failure")
 
 
@@ -264,7 +263,7 @@ def test_failed_logout_alone_is_swallowed(monkeypatch, caplog):
 
     monkeypatch.setattr("mn_immunization.adapters.miic.client.logout", broken_logout)
 
-    with aisr_session("https://auth", "https://api", "u", "p", DISTRICT, {}):
+    with aisr_session("https://auth", "https://api", "u", "p", UPLOAD_HOST):
         pass
 
     assert "AISR logout failed (ConnectionError)" in caplog.text

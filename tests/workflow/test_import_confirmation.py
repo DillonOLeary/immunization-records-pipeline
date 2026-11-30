@@ -6,8 +6,11 @@ lists the folder, and records ImportConfirmed for the ones now gone.
 Everything is best-effort: a listing failure must never sink the run.
 """
 
+from datetime import UTC, datetime
+
 from mn_immunization.workflow.steps import delivery
 from tests.fakes import (
+    FakeClock,
     FakeDrive,
     InMemoryRunLedger,
     make_run_context,
@@ -80,15 +83,28 @@ def test_already_confirmed_file_is_not_confirmed_again(tmp_path):
     assert ctx.ledger.event_types() == []
 
 
-def test_stale_present_file_warns(tmp_path, caplog):
-    old = "2020-01-01_new_vaccinations.csv"  # far past IMPORT_REMINDER_DAYS
-    ctx = make_ctx([delivered_event(old, "run-a")], tmp_path)
-    stub_folder(ctx, present={old})
+def test_overdue_files_are_read_from_the_folder_not_the_ledger(tmp_path, caplog):
+    # The ledger is empty: a file delivered months ago has aged out of the
+    # recent runs, and must still be reported.
+    clock = FakeClock(datetime(2026, 11, 30, 8, 9, tzinfo=UTC)).as_clock()
+    ctx = make_run_context(tmp_path, clock=clock)
+    stub_folder(
+        ctx,
+        present={
+            "2026-11-23_0323_new_01-of-01.csv",  # 7 days: overdue
+            "2026-11-24_0323_new_01-of-01.csv",  # 6 days: not yet
+            "2026-08-01_0321_new_01-of-01.csv",
+            "notes.csv",  # no date: not a delivery
+        },
+    )
 
     with caplog.at_level("WARNING"):
-        delivery.record_import_confirmations(ctx)
+        overdue = delivery.overdue_files(ctx)
 
-    assert ctx.ledger.event_types() == []
+    assert list(overdue.items()) == [
+        ("2026-08-01_0321_new_01-of-01.csv", 121),
+        ("2026-11-23_0323_new_01-of-01.csv", 7),
+    ]
     assert any("awaiting import" in r.message for r in caplog.records)
 
 

@@ -46,7 +46,7 @@ src/mn_immunization/
     drive/               the Drive folder: the Delivery
     gcs/                 object store, ledger, secrets
   runtime/
-    config.py            config.json, bound to its adapters
+    config.py            the district, bound to its adapters
     composition.py       the only place adapters are built
     job.py               Cloud Run Job entrypoint
     cli.py               mn-immunization status (read-only)
@@ -124,7 +124,6 @@ ledger/claims/<YYYY-MM-DD>_diff_<hash>            one delivery per content
 rosters/<school_id>.csv                           each school's latest roster
 known/records.csv                                 every record delivered: the only other PHI
 known/committed.json                              marker: a count and a hash, no PHI
-config/config.json                                schools and AISR settings
 ```
 
 - Claims are create-if-absent objects: exactly one run wins.
@@ -149,8 +148,8 @@ Deliveries land in one flat folder as files of at most 25,000 rows
 (`DELIVERY_FILE_ROWS`), schools mixed, named
 `YYYY-MM-DD_HHMM_<new|refresh>_NN-of-MM.csv` in district time. A file
 there needs importing into Infinite Campus; staff delete it once done. A
-delivered file that disappears is recorded as ImportConfirmed; one
-lingering past 7 days is a logged warning. The `drive.file` scope sees
+delivered file that disappears is recorded as ImportConfirmed; the canary
+emails about any lingering 7 days or more. The `drive.file` scope sees
 only the pipeline's own files. `refresh` fetches every school's latest
 results (no roster goes out), delivers all of them, and rebuilds the known
 set; safe any time because IC imports are idempotent.
@@ -159,13 +158,16 @@ set; safe any time because IC imports are idempotent.
 
 - Login scrapes the Keycloak form action and posts back to it, so flow
   parameters can change without breaking it.
+- A school's upload metadata (contact, classification, district) is read
+  from AISR just before its upload. MDH signs uploads with its own record,
+  so a stale copy is refused: HTTP 403 (November 2026).
 - Every call has a timeout. Retries key off HTTP status (502/503/504) and
   only for side-effect-free calls; the roster upload is never retried.
 - Errors carry a status, never a response body.
 - A refused login (wrong or expired credentials) fails a period at once;
   only transient errors (timeouts, 5xx) are waited out. The canary (every
   Monday and the day before each run) runs every check, MIIC, the known
-  set, and IC, and names each one that fails.
+  set, IC, and the Drive folder, and names each one that fails.
 - AISR lists one results entry per school and keeps the previous one for
   days after a run (seen 2026-10-01), so freshness is judged by upload
   time against the school's submission.
@@ -179,6 +181,7 @@ set; safe any time because IC imports are idempotent.
 - Alerts email only when a human must act, and say what happened and
   what to do: a failed run or canary (the job prints a headline and a
   fix, `runtime/advice.py`, which become the email's subject and body),
+  delivered files nobody has imported,
   a crash that repeats, a failed launch, or 12 hours without any
   execution. Nothing on success or while waiting; no "resolved" emails.
 - CI: pytest (including e2e and the architecture rules), ruff,

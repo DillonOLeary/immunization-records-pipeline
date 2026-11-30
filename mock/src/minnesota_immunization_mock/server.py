@@ -52,6 +52,9 @@ class MockFaults:
     listing_status: dict[str, int] = field(default_factory=dict)
     no_results: set[str] = field(default_factory=set)
     malformed_results: set[str] = field(default_factory=set)
+    # AISR's record of a school: its HTTP status, or a field overridden.
+    school_status: dict[str, int] = field(default_factory=dict)
+    school_fields: dict[str, dict] = field(default_factory=dict)
     # Keep listing the previous results even after a new upload, as real
     # AISR did on 2026-10-01 in the minutes after a submission.
     stale_listing: set[str] = field(default_factory=set)
@@ -64,6 +67,8 @@ class MockFaults:
         self.listing_status.clear()
         self.no_results.clear()
         self.malformed_results.clear()
+        self.school_status.clear()
+        self.school_fields.clear()
         self.stale_listing.clear()
         self.login_refused = False
 
@@ -163,6 +168,23 @@ def create_mock_app(
         response.delete_cookie(key="KEYCLOAK_IDENTITY", httponly=True, secure=True)
         return response
 
+    def school_record(school_id: str) -> dict:
+        return {
+            "id": int(school_id),
+            "districtId": "0197",
+            "classification": "N",
+            "contact": {"email": "nurse@example.test"},
+            **app.state.faults.school_fields.get(school_id, {}),
+        }
+
+    @app.get("/school/{school_id}")
+    async def get_school(school_id: str, request: Request):
+        _require_bearer(request)
+        status = app.state.faults.school_status.get(school_id)
+        if status:
+            return JSONResponse(content={"error": "injected"}, status_code=status)
+        return school_record(school_id)
+
     @app.post("/signing/puturl")
     async def signing_puturl(request: Request):
         _require_bearer(request)
@@ -188,6 +210,19 @@ def create_mock_app(
         if missing:
             raise HTTPException(status_code=400, detail=f"Missing headers: {missing}")
         school_id = request.headers["x-amz-meta-school_id"]
+        # MDH signs the upload with its own record of the school, so S3
+        # refuses metadata that no longer matches it.
+        record = school_record(school_id)
+        if (
+            request.headers["x-amz-meta-classification"],
+            request.headers["x-amz-meta-email_contact"],
+            request.headers["x-amz-meta-iddis"],
+        ) != (
+            record["classification"],
+            record["contact"]["email"],
+            record["districtId"],
+        ):
+            return Response(status_code=403)
         status = app.state.faults.upload_status.get(school_id)
         if status:
             return Response(status_code=status)
