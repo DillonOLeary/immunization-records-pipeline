@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [
     { name = "Dillon O'Leary", email = "doleary@wisc.edu" }
 ]
-requires-python = ">=3.11"
+requires-python = ">=3.11.5"
 dependencies = [
     "requests",
     "beautifulsoup4",
