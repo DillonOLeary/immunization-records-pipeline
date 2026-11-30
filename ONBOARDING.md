@@ -58,8 +58,9 @@ canary fails.
 
 1. Create an OAuth 2.0 Client ID (Desktop app) in the GCP console and
    download its JSON.
-2. Run `infra/scripts/setup_google_drive_oauth.py credentials.json`; it
-   stores the three `drive-*` secrets.
+2. Run `uv run infra/scripts/setup_google_drive_oauth.py credentials.json
+   --project <project>`; it stores the three `drive-*` secrets. Then delete
+   the JSON.
 3. Create the folder in that account's Drive, share it with the district's
    health staff, set `google_drive_folder_id` in the district JSON, and
    re-apply.
