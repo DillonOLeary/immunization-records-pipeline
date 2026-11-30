@@ -21,7 +21,8 @@ import subprocess
 import sys
 
 SCOPES = ["https://www.googleapis.com/auth/drive.file"]
-SECRETS = ("drive-client-id", "drive-client-secret", "drive-refresh-token")
+SLOTS = ("drive-client-id", "drive-client-secret", "drive-refresh-token")
+"""Secret Manager names. Names only: values are never printed."""
 
 
 def gcloud(*args: str, value: str | None = None) -> bool:
@@ -35,7 +36,7 @@ def gcloud(*args: str, value: str | None = None) -> bool:
 def unreachable_slots(project: str) -> list[str]:
     return [
         name
-        for name in SECRETS
+        for name in SLOTS
         if not gcloud("secrets", "describe", name, "--project", project)
     ]
 
@@ -58,11 +59,11 @@ def sign_in(credentials_file: str) -> dict[str, str | None]:
 def store(values: dict[str, str | None], project: str) -> int:
     """Add a version of each secret; returns an exit code. Nothing is
     stored unless every value is present."""
-    empty = [name for name in SECRETS if not values.get(name)]
+    empty = [name for name in SLOTS if not values.get(name)]
     if empty:
         print(f"Google returned no {', '.join(empty)}; nothing was stored.")
         return 1
-    for name in SECRETS:
+    for name in SLOTS:
         if not gcloud(
             "secrets", "versions", "add", name,
             "--project", project, "--data-file=-",
