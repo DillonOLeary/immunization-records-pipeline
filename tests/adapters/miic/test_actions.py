@@ -9,9 +9,9 @@ import requests
 
 from mn_immunization.adapters.miic.actions import (
     AISRActionFailedError,
-    DistrictInfo,
     S3UploadHeaders,
     SchoolQueryInformation,
+    SchoolUpload,
     _get_put_url,
     _put_file_to_s3,
     bulk_query_aisr,
@@ -38,7 +38,9 @@ def test_upload_file_to_s3(fastapi_server, tmp_path):
     with open(test_file_name, "w", encoding="utf-8") as file:
         file.write("test data")
 
-    test_headers = S3UploadHeaders("", "", "", "", "")
+    test_headers = S3UploadHeaders(
+        "N", "2542", "nurse@example.test", "0197", "mock-s3-host"
+    )
 
     with requests.Session() as local_session:
         # Success is the absence of an exception.
@@ -53,7 +55,9 @@ def test_failed_upload_raises_exception(fastapi_server, tmp_path):
     with open(test_file_name, "w", encoding="utf-8") as file:
         file.write("")
 
-    test_headers = S3UploadHeaders("", "", "", "", "")
+    test_headers = S3UploadHeaders(
+        "N", "2542", "nurse@example.test", "0197", "mock-s3-host"
+    )
 
     with requests.Session() as local_session:
         with pytest.raises(AISRActionFailedError):
@@ -73,9 +77,11 @@ def test_complete_query_action(fastapi_server, tmp_path):
             access_token="mocked-access-token",
             base_url=fastapi_server,
             query_info=SchoolQueryInformation(
-                "name", "class", "id", "email@example.com", str(test_file_name_and_path)
+                "2542",
+                SchoolUpload("N", "nurse@example.test", "0197"),
+                str(test_file_name_and_path),
             ),
-            district=DistrictInfo(iddis="0197", s3_upload_host="mock-s3-host"),
+            upload_host="mock-s3-host",
         )
 
 

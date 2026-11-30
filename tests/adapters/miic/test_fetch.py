@@ -9,8 +9,8 @@ names a line and a field, never a value.
 import pytest
 from minnesota_immunization_mock.sample_data import expected_ic_rows
 
-from mn_immunization.adapters.miic.actions import AISRActionFailedError, DistrictInfo
-from mn_immunization.adapters.miic.client import SchoolUpload, aisr_opener
+from mn_immunization.adapters.miic.actions import AISRActionFailedError
+from mn_immunization.adapters.miic.client import aisr_opener
 from mn_immunization.adapters.miic.parsing import AisrParseError
 from mn_immunization.records.ic_format import render_csv
 from mn_immunization.workflow.ports import RosterNotSentError, School
@@ -18,16 +18,9 @@ from mn_immunization.workflow.ports import RosterNotSentError, School
 SECRETS = {"miic-username": "test_user", "miic-password": "test_password"}
 
 
-DISTRICT = DistrictInfo(iddis="0197", s3_upload_host="mock-s3-host")
-
-
-def open_registry(mock_aisr, uploads=None):
+def open_registry(mock_aisr):
     return aisr_opener(
-        SECRETS.__getitem__,
-        mock_aisr.auth_url,
-        mock_aisr.base_url,
-        DISTRICT,
-        uploads=uploads or {},
+        SECRETS.__getitem__, mock_aisr.auth_url, mock_aisr.base_url, "mock-s3-host"
     )()
 
 
@@ -61,9 +54,7 @@ def test_the_opener_reads_credentials_once_per_run(mock_aisr):
         reads.append(name)
         return SECRETS[name]
 
-    opener = aisr_opener(
-        secret, mock_aisr.auth_url, mock_aisr.base_url, DISTRICT, uploads={}
-    )
+    opener = aisr_opener(secret, mock_aisr.auth_url, mock_aisr.base_url, "mock-s3-host")
     for _ in range(3):
         with opener():
             pass
@@ -71,18 +62,42 @@ def test_the_opener_reads_credentials_once_per_run(mock_aisr):
     assert reads == ["miic-username", "miic-password"]
 
 
-def test_a_roster_goes_up_with_the_schools_upload_metadata(mock_aisr):
-    uploads = {"2542": SchoolUpload("N", "nurse@example.test")}
-    with open_registry(mock_aisr, uploads) as registry:
-        registry.submit_roster(School("2542", "Friendly Hills"), "rows\n")
+def test_a_roster_goes_up_with_the_metadata_aisr_has_now(mock_aisr):
+    # The fake refuses (403) metadata that differs from its record, as S3
+    # did when a school's contact changed and a copy of it had not.
+    mock_aisr.faults.school_fields["2542"] = {"contact": {"email": "new@example.test"}}
+
+    with open_registry(mock_aisr) as registry:
+        registry.submit_roster(School("2542", "FHMS"), "rows\n")
 
     assert mock_aisr.received_uploads == ["2542"]
 
 
-def test_a_school_without_upload_metadata_is_never_sent(mock_aisr):
-    # A config mismatch is caught before anything reaches MDH, as the one
-    # failure after which a retry is safe.
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"contact": None},
+        {"contact": {"email": ""}},
+        {"classification": None},
+        {"districtId": ""},
+        {"id": 9999},
+    ],
+)
+def test_an_incomplete_school_record_sends_nothing(mock_aisr, fields):
+    # Caught before anything reaches MDH, as the one failure after which a
+    # retry is safe.
+    mock_aisr.faults.school_fields["2542"] = fields
+
     with open_registry(mock_aisr) as registry, pytest.raises(RosterNotSentError):
-        registry.submit_roster(School("2542", "Friendly Hills"), "rows\n")
+        registry.submit_roster(School("2542", "FHMS"), "rows\n")
+
+    assert mock_aisr.received_uploads == []
+
+
+def test_an_unreadable_school_record_sends_nothing(mock_aisr):
+    mock_aisr.faults.school_status["2542"] = 403
+
+    with open_registry(mock_aisr) as registry, pytest.raises(RosterNotSentError):
+        registry.submit_roster(School("2542", "FHMS"), "rows\n")
 
     assert mock_aisr.received_uploads == []

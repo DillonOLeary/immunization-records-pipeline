@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -33,7 +34,7 @@ from mn_immunization.adapters.gcs.ledger import (
     recent_months,
 )
 from mn_immunization.adapters.gcs.storage import GcsObjectStore
-from mn_immunization.runtime.config import CONFIG_PATH, district_from_config
+from mn_immunization.runtime.config import district_from_settings
 from mn_immunization.workflow.layout import roster_path
 from mn_immunization.workflow.services import Clock, Services
 from mn_immunization.workflow.settings import Settings
@@ -41,7 +42,6 @@ from tests.conftest import MockAisr
 from tests.fakes import FakeBucket, FakeDrive
 
 BUCKET = "e2e-bucket"
-SCHOOLS = {"2542": "Friendly Hills Mid", "2543": "Garlough Elementary"}
 SECRETS = {
     "miic-username": "test_user",
     "miic-password": "test_password",
@@ -59,40 +59,20 @@ class World:
     bucket: FakeBucket
     drive: FakeDrive
     aisr: MockAisr
+    setenv: Callable[[str, str], None]
     printed: list[str] = field(default_factory=list)
     last_run_id: str = ""
 
     def set_schools(self, school_ids: list[str], ic: bool = False) -> None:
-        """Write config.json and a roster per school into the bucket; with
-        `ic`, rosters are to be exported from the fake Infinite Campus."""
-        schools = []
+        """Configure the schools and put a roster per school in the bucket;
+        with `ic`, rosters are to be exported from the fake Infinite Campus."""
         for school_id in school_ids:
             self.bucket.write(roster_path(school_id), "roster rows\n")
-            schools.append(
-                {
-                    "name": SCHOOLS.get(school_id, f"School {school_id}"),
-                    "id": school_id,
-                    "classification": "N",
-                    "email": "nurse@example.test",
-                    **({"ic_calendar": IC_CALENDARS[school_id]} if ic else {}),
-                }
-            )
-        config = {
-            "api": {
-                "auth_base_url": self.aisr.auth_url,
-                "aisr_api_base_url": self.aisr.base_url,
-                "s3_upload_host": "mock-s3-host",
-            },
-            "district": {"iddis": "0197"},
-            "schools": schools,
-        }
-        if ic:
-            config["infinite_campus"] = {
-                "base_url": self.aisr.ic_url,
-                "app_name": "wstpaul",
-                "roster_filter": "MIIC Oct 2023",
-            }
-        self.bucket.write("config/config.json", json.dumps(config))
+        self.setenv(
+            "SCHOOLS",
+            ",".join(f"{s}={IC_CALENDARS[s]}" if ic else s for s in school_ids),
+        )
+        self.setenv("IC_BASE_URL", self.aisr.ic_url if ic else "")
 
     def run(self, cycle: str, capsys) -> tuple[int, dict]:
         """Run one cycle through the job entrypoint; returns (exit code,
@@ -113,20 +93,17 @@ class World:
 
     def build(self, settings: Settings) -> Services:
         """Test composition: the real GCS adapters over the shared fake
-        bucket, the fake Drive, and the real config binding and AISR
-        adapter."""
+        bucket, the fake Drive, and the real settings binding and
+        AISR adapter."""
         assert settings.data_bucket == self.bucket.name
         clock = Clock(now=lambda: datetime.now(UTC))
-        objects = GcsObjectStore(self.bucket)
         return Services(
             settings=settings,
             clock=clock,
             new_ledger=lambda run_id: GcsRunLedger(self.bucket, run_id, now=clock.now),
-            objects=objects,
+            objects=GcsObjectStore(self.bucket),
             delivery=self.drive if settings.drive_folder_id else None,
-            load_district=lambda: district_from_config(
-                json.loads(objects.read_text(CONFIG_PATH)), SECRETS.__getitem__
-            ),
+            district=district_from_settings(settings, SECRETS.__getitem__),
         )
 
     def run_ids(self) -> set[str]:
@@ -167,7 +144,13 @@ def world(monkeypatch, mock_aisr, caplog):
     for name in ("DIFF_SANITY_FRACTION", "QUERY_PERIOD_FORMAT", "TRIGGER"):
         monkeypatch.delenv(name, raising=False)
 
-    w = World(bucket=bucket, drive=drive, aisr=mock_aisr)
+    monkeypatch.setenv("AISR_AUTH_URL", mock_aisr.auth_url)
+    monkeypatch.setenv("AISR_API_URL", mock_aisr.base_url)
+    monkeypatch.setenv("AISR_UPLOAD_HOST", "mock-s3-host")
+    monkeypatch.setenv("IC_APP_NAME", "wstpaul")
+    monkeypatch.setenv("IC_ROSTER_FILTER", "MIIC Oct 2023")
+
+    w = World(bucket=bucket, drive=drive, aisr=mock_aisr, setenv=monkeypatch.setenv)
     w.set_schools(["2542", "2543"])
     yield w
 

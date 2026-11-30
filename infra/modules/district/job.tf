@@ -36,6 +36,34 @@ resource "google_cloud_run_v2_job" "pipeline" {
           name  = "QUERY_PERIOD_FORMAT"
           value = var.period_format
         }
+        env {
+          name  = "SCHOOLS"
+          value = join(",", [for id, calendar in var.schools : calendar == "" ? id : "${id}=${calendar}"])
+        }
+        env {
+          name  = "AISR_AUTH_URL"
+          value = var.aisr.auth_url
+        }
+        env {
+          name  = "AISR_API_URL"
+          value = var.aisr.api_url
+        }
+        env {
+          name  = "AISR_UPLOAD_HOST"
+          value = var.aisr.upload_host
+        }
+        env {
+          name  = "IC_BASE_URL"
+          value = var.infinite_campus.base_url
+        }
+        env {
+          name  = "IC_APP_NAME"
+          value = var.infinite_campus.app_name
+        }
+        env {
+          name  = "IC_ROSTER_FILTER"
+          value = var.infinite_campus.roster_filter
+        }
 
         resources {
           limits = {

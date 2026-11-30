@@ -3,7 +3,7 @@
 One district = one GCP project = one `infra/districts/<name>.json` = one
 instance of the district Terraform module.
 
-**PHI rule:** real rosters, config, and records never enter this repo (not
+**PHI rule:** real rosters and records never enter this repo (not
 commits, issues, or logs). They live only in the district's bucket and
 Drive folder.
 
@@ -11,7 +11,7 @@ Drive folder.
 
 The district enrolls with MDH for AISR bulk-query access (its MIIC contact
 usually starts this; allow days to weeks). You get an AISR username and
-password, and the district's MDE number (`iddis`, e.g. `0197`).
+password.
 
 ## 2. Platform bootstrap [terminal, once ever]
 
@@ -64,17 +64,18 @@ canary fails.
    health staff, set `google_drive_folder_id` in the district JSON, and
    re-apply.
 
-## 6. Config and rosters [terminal]
+## 6. Schools and rosters [terminal]
 
-1. Write `config.json` from
-   [config/config.json.example](config/config.json.example) (its
-   `_instructions` explain how to read school values from AISR) and upload
-   it to `gs://<data-bucket>/config/config.json`.
-2. Rosters: either set `infinite_campus` in config (the IC base URL, its
-   login app name, and the saved ad hoc filter that produces MIIC's
-   layout) plus each school's `ic_calendar` code (e.g. `FHMS` for
-   `26-27FHMS`), and runs export them fresh; or upload each school's
+1. In the district JSON, set `schools`: each AISR school id (log into
+   AISR; its web app calls `/school/list/public`) and its Infinite Campus
+   calendar code without the school year (`FHMS` for `26-27FHMS`). Check
+   each pair: a wrong code sends a school's students to another's nurse.
+   A school left out is never queried.
+2. Rosters: either set `infinite_campus` (its base URL, login app name,
+   and the saved ad hoc filter that produces MIIC's layout), and runs
+   export them fresh; or leave every code `""` and upload each school's
    roster CSV to `gs://<data-bucket>/rosters/<school_id>.csv` by hand.
+3. Re-apply.
 
 ## 7. Verify [terminal]
 

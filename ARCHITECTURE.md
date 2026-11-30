@@ -46,7 +46,7 @@ src/mn_immunization/
     drive/               the Drive folder: the Delivery
     gcs/                 object store, ledger, secrets
   runtime/
-    config.py            config.json, bound to its adapters
+    config.py            the district, bound to its adapters
     composition.py       the only place adapters are built
     job.py               Cloud Run Job entrypoint
     cli.py               mn-immunization status (read-only)
@@ -124,7 +124,6 @@ ledger/claims/<YYYY-MM-DD>_diff_<hash>            one delivery per content
 rosters/<school_id>.csv                           each school's latest roster
 known/records.csv                                 every record delivered: the only other PHI
 known/committed.json                              marker: a count and a hash, no PHI
-config/config.json                                schools and AISR settings
 ```
 
 - Claims are create-if-absent objects: exactly one run wins.
@@ -159,6 +158,9 @@ set; safe any time because IC imports are idempotent.
 
 - Login scrapes the Keycloak form action and posts back to it, so flow
   parameters can change without breaking it.
+- A school's upload metadata (contact, classification, district) is read
+  from AISR just before its upload. MDH signs uploads with its own record,
+  so a stale copy is refused: HTTP 403 (November 2026).
 - Every call has a timeout. Retries key off HTTP status (502/503/504) and
   only for side-effect-free calls; the roster upload is never retried.
 - Errors carry a status, never a response body.

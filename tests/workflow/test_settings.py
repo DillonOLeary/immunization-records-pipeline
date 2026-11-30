@@ -1,5 +1,6 @@
 """Settings.from_env: every environment variable, parsed once, loudly."""
 
+from dataclasses import replace
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -7,12 +8,33 @@ import pytest
 from mn_immunization.workflow.settings import Settings, SettingsError
 
 CHICAGO = ZoneInfo("America/Chicago")
-BASE = {"DATA_BUCKET": "b", "DISTRICT_TIME_ZONE": "America/Chicago"}
+BASE = {
+    "DATA_BUCKET": "b",
+    "DISTRICT_TIME_ZONE": "America/Chicago",
+    "SCHOOLS": "2542,887",
+    "AISR_AUTH_URL": "https://auth.test",
+    "AISR_API_URL": "https://api.test",
+    "AISR_UPLOAD_HOST": "s3.test",
+}
+IC = {
+    "SCHOOLS": "2542=FHMS, 887=GEMS",
+    "IC_BASE_URL": "https://ic.test/campus",
+    "IC_APP_NAME": "app",
+    "IC_ROSTER_FILTER": "MIIC",
+}
+REQUIRED = Settings(
+    data_bucket="b",
+    time_zone=CHICAGO,
+    schools=(("2542", ""), ("887", "")),
+    aisr_auth_url="https://auth.test",
+    aisr_api_url="https://api.test",
+    aisr_upload_host="s3.test",
+)
 
 
-def test_defaults_need_only_the_bucket_and_the_zone():
+def test_defaults_need_only_the_required_variables():
     settings = Settings.from_env(BASE)
-    assert settings == Settings(data_bucket="b", time_zone=CHICAGO)
+    assert settings == REQUIRED
     assert settings.brake_fraction == 0.2
     assert settings.drive_folder_id is None
 
@@ -28,9 +50,8 @@ def test_every_variable_is_read():
         "IMPORT_REMINDER_DAYS": "3",
         "DELIVERY_FILE_ROWS": "500",
     }
-    assert Settings.from_env(env) == Settings(
-        data_bucket="b",
-        time_zone=CHICAGO,
+    assert Settings.from_env(env) == replace(
+        REQUIRED,
         gcp_project="p",
         drive_folder_id="f",
         poll_deadline_seconds=600,
@@ -39,6 +60,13 @@ def test_every_variable_is_read():
         import_reminder_days=3,
         delivery_file_rows=500,
     )
+
+
+def test_infinite_campus_needs_a_calendar_per_school():
+    settings = Settings.from_env({**BASE, **IC})
+    assert settings.schools == (("2542", "FHMS"), ("887", "GEMS"))
+    assert settings.ic_base_url == "https://ic.test/campus"
+    assert (settings.ic_app_name, settings.ic_roster_filter) == ("app", "MIIC")
 
 
 def test_the_brake_can_be_turned_off():
@@ -55,8 +83,19 @@ def test_empty_optional_values_mean_unset():
 @pytest.mark.parametrize(
     ("env", "variable"),
     [
-        ({"DISTRICT_TIME_ZONE": "America/Chicago"}, "DATA_BUCKET"),
-        ({"DATA_BUCKET": "b"}, "DISTRICT_TIME_ZONE"),
+        ({**BASE, "DATA_BUCKET": ""}, "DATA_BUCKET"),
+        ({**BASE, "DISTRICT_TIME_ZONE": ""}, "DISTRICT_TIME_ZONE"),
+        ({**BASE, "SCHOOLS": ""}, "SCHOOLS"),
+        ({**BASE, "SCHOOLS": "2542,"}, "SCHOOLS"),
+        ({**BASE, "SCHOOLS": "FHMS=2542"}, "SCHOOLS"),
+        ({**BASE, "SCHOOLS": "2542,2542"}, "SCHOOLS"),
+        ({**BASE, **IC, "SCHOOLS": "2542=FHMS,887"}, "SCHOOLS"),
+        ({**BASE, **IC, "SCHOOLS": "2542=FHMS,887=FHMS"}, "SCHOOLS"),
+        ({**BASE, **IC, "IC_APP_NAME": ""}, "IC_APP_NAME"),
+        ({**BASE, **IC, "IC_ROSTER_FILTER": ""}, "IC_ROSTER_FILTER"),
+        ({**BASE, "AISR_AUTH_URL": ""}, "AISR_AUTH_URL"),
+        ({**BASE, "AISR_API_URL": ""}, "AISR_API_URL"),
+        ({**BASE, "AISR_UPLOAD_HOST": ""}, "AISR_UPLOAD_HOST"),
         ({**BASE, "DISTRICT_TIME_ZONE": "Mars/Olympus_Mons"}, "DISTRICT_TIME_ZONE"),
         (
             {**BASE, "POLL_DEADLINE_SECONDS": "soon"},

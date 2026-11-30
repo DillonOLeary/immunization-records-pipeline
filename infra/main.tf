@@ -40,6 +40,8 @@ module "district" {
   region                   = try(each.value.region, var.region)
   image                    = each.value.image
   google_drive_folder_id   = try(each.value.google_drive_folder_id, "")
+  schools                  = each.value.schools
+  infinite_campus          = try(each.value.infinite_campus, { base_url = "", app_name = "", roster_filter = "" })
   schedule                 = try(each.value.schedule, "9 2 28 * *")
   canary_schedule          = try(each.value.canary_schedule, "9 2 27 * 1")
   tick_schedule            = try(each.value.tick_schedule, "17 */3 * * *")

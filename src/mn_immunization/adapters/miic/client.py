@@ -1,9 +1,9 @@
 """MIIC through AISR's bulk interface: the workflow's Registry, session-scoped.
 
 A context manager owns the login/logout lifecycle; the client exposes the
-operations the workflow performs. Endpoints, credentials, the district's
-upload identity, and each school's upload metadata are bound in by
-composition, so none of them reach the workflow. Retry behavior lives on the
+operations the workflow performs. Endpoints and credentials are bound in by
+composition, and each school's upload metadata is read from AISR just before
+its upload, so none of them reach the workflow. Retry behavior lives on the
 action functions; parsing lives in `parsing.py`, so AISR's file formats
 never leave this package.
 """
@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import tempfile
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,10 +20,10 @@ from pathlib import Path
 import requests
 
 from mn_immunization.adapters.miic.actions import (
-    DistrictInfo,
     SchoolQueryInformation,
     bulk_query_aisr,
     get_and_download_vaccination_records,
+    get_school_upload,
     staged_results,
 )
 from mn_immunization.adapters.miic.authenticate import login, logout
@@ -40,21 +40,12 @@ from mn_immunization.workflow.ports import (
 logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class SchoolUpload:
-    """AISR's upload metadata for one school (from config)."""
-
-    classification: str
-    email_contact: str
-
-
 @dataclass
 class AisrClient:
     session: requests.Session
     api_base_url: str
     access_token: str
-    district: DistrictInfo
-    uploads: Mapping[str, SchoolUpload]  # school id -> its upload metadata
+    upload_host: str  # MDH's ingest bucket
     temp: Path
 
     def submit_roster(self, school: School, roster: str) -> None:
@@ -62,26 +53,27 @@ class AisrClient:
         to a local file first because MDH signing has always been sent the
         file's path as `filePath`."""
         try:
-            upload = self.uploads[school.id]
+            upload = get_school_upload(
+                self.session, self.api_base_url, self.access_token, school.id
+            )
             path = self.temp / f"{school.name}_query.csv"
             path.write_text(roster, encoding="utf-8")
         except Exception as error:
             raise RosterNotSentError(
                 f"roster for school {school.id} not sent "
-                f"({type(error).__name__} before upload)"
+                f"({type(error).__name__} before upload)",
+                status_code=getattr(error, "status_code", None),
             ) from error
         bulk_query_aisr(
             self.session,
             self.access_token,
             self.api_base_url,
             SchoolQueryInformation(
-                school_name=school.name,
-                classification=upload.classification,
                 school_id=school.id,
-                email_contact=upload.email_contact,
+                upload=upload,
                 query_file_path=str(path),
             ),
-            self.district,
+            self.upload_host,
         )
 
     def staged_results(self, school_id: str) -> StagedResults:
@@ -115,8 +107,7 @@ def aisr_session(
     api_base_url: str,
     username: str,
     password: str,
-    district: DistrictInfo,
-    uploads: Mapping[str, SchoolUpload],
+    upload_host: str,
 ) -> Iterator[AisrClient]:
     """Log into AISR, yield a client, and always try to log out.
 
@@ -131,8 +122,7 @@ def aisr_session(
                 session=session,
                 api_base_url=api_base_url,
                 access_token=auth.access_token,
-                district=district,
-                uploads=uploads,
+                upload_host=upload_host,
                 temp=Path(temp),
             )
         finally:
@@ -146,18 +136,17 @@ def aisr_opener(
     secret: Callable[[str], str],
     auth_url: str,
     api_url: str,
-    district: DistrictInfo,
-    uploads: Mapping[str, SchoolUpload],
+    upload_host: str,
 ) -> RegistryOpener:
-    """A RegistryOpener bound to this district's AISR endpoints and upload
-    identity, logging in with the MIIC account's credentials from `secret` (a secret
-    name -> value reader), read when first needed and kept for the run."""
+    """A RegistryOpener bound to AISR's endpoints, logging in with the MIIC
+    account's credentials from `secret` (a secret name -> value reader),
+    read when first needed and kept for the run."""
     credentials: list[str] = []
 
     def open_registry():
         if not credentials:
             credentials.extend([secret("miic-username"), secret("miic-password")])
         username, password = credentials
-        return aisr_session(auth_url, api_url, username, password, district, uploads)
+        return aisr_session(auth_url, api_url, username, password, upload_host)
 
     return open_registry

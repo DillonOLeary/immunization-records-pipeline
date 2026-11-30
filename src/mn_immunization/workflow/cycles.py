@@ -57,8 +57,8 @@ def pipeline_run(
     ledger: RunLedger | None = None,
     period: OpenPeriod | None = None,
 ):
-    """Common cycle scaffolding: the run's ledger, config, schools, temp
-    dir, the period it works on (`period`, or the one a submission made
+    """Common cycle scaffolding: the run's ledger, schools, temp dir,
+    the period it works on (`period`, or the one a submission made
     now would belong to), and the guarantee that an escaping exception is
     recorded as RunFailed. For `run` and `tick`, which work on the period,
     it also closes the period, as every other failure does: one alert,
@@ -72,10 +72,10 @@ def pipeline_run(
         period = OpenPeriod(period_key(local, settings.query_period_format), now)
     try:
         with tempfile.TemporaryDirectory() as temp_dir:
-            district = services.load_district()
+            district = services.district
             schools = list(district.schools)
             logger.info(
-                "Loaded configuration for %d schools: %s",
+                "Configured for %d schools: %s",
                 len(schools),
                 ", ".join(s.name for s in schools),
             )

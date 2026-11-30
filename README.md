@@ -19,7 +19,7 @@ uv run mock-server                       # the fake AISR on localhost:8080
 uv run mn-immunization status --bucket <data-bucket>   # recent runs (read-only)
 ```
 
-Real config, rosters, and records never live in this repo; production
+Real rosters and records never live in this repo; production
 reads them from the district's bucket.
 
 ## License
