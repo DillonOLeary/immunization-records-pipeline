@@ -23,10 +23,12 @@ from mn_immunization.workflow.events import LedgerEvent
 
 @dataclass(frozen=True)
 class School:
-    """A school whose roster goes to the registry each period."""
+    """A school whose roster goes to the registry each period. `number` is
+    its state school number, what links it to the roster source."""
 
     id: str
     name: str
+    number: str = ""
 
 
 class RegistryError(Exception):
@@ -75,6 +77,10 @@ class Registry(Protocol):
     """A logged-in registry session. The registry owns its file formats:
     rosters go in as text, results come back as records."""
 
+    def list_schools(self) -> list[School]:
+        """Read-only: every school this account may query; never empty."""
+        ...
+
     def submit_roster(self, school: School, roster: str) -> None:
         """Send a school's roster. In MIIC this emails every nurse. Raises
         RosterNotSentError if it failed before anything was uploaded; any
@@ -102,7 +108,7 @@ credentials are bound in by composition; the workflow never holds them."""
 class RosterSource(Protocol):
     """A logged-in session with the student information system."""
 
-    def export_roster(self, school_id: str) -> str:
+    def export_roster(self, school: School) -> str:
         """The school's current roster, in the layout the registry takes
         (`records.roster`). Read-only."""
         ...
@@ -113,10 +119,9 @@ RosterSourceOpener = Callable[[], AbstractContextManager[RosterSource]]
 
 @dataclass(frozen=True)
 class District:
-    """The district as its config describes it, bound to its adapters.
-    `open_rosters` is None when rosters are uploaded by hand instead."""
+    """The district's systems, bound to their adapters. `open_rosters`
+    is None when rosters are uploaded by hand instead."""
 
-    schools: tuple[School, ...]
     open_registry: RegistryOpener
     open_rosters: RosterSourceOpener | None = None
 

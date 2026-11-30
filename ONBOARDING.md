@@ -64,18 +64,20 @@ canary fails.
    health staff, set `google_drive_folder_id` in the district JSON, and
    re-apply.
 
-## 6. Schools and rosters [terminal]
+## 6. Rosters [terminal]
 
-1. In the district JSON, set `schools`: each AISR school id (log into
-   AISR; its web app calls `/school/list/public`) and its Infinite Campus
-   calendar code without the school year (`FHMS` for `26-27FHMS`). Check
-   each pair: a wrong code sends a school's students to another's nurse.
-   A school left out is never queried.
-2. Rosters: either set `infinite_campus` (its base URL, login app name,
-   and the saved ad hoc filter that produces MIIC's layout), and runs
-   export them fresh; or leave every code `""` and upload each school's
-   roster CSV to `gs://<data-bucket>/rosters/<school_id>.csv` by hand.
-3. Re-apply.
+The schools are the ones AISR lists for the account; a new one is included
+by itself. Either:
+
+- set `infinite_campus` in the district JSON (its base URL, login app name,
+  and the saved ad hoc filter that produces MIIC's layout), and runs export
+  every school's active calendars fresh. `exclude_calendars` keeps some out
+  (`VPK-PK` for `26-27VPK-PK`; correct it if the code changes). Re-apply; or
+- upload each school's roster CSV to
+  `gs://<data-bucket>/rosters/<school_id>.csv` by hand.
+
+A school AISR stops listing stays in the bucket's `schools.json`, and fails
+loudly, until that file is deleted (the next run rebuilds it).
 
 ## 7. Verify [terminal]
 

@@ -4,8 +4,8 @@ the roster export makes.
 It mirrors the parts that make the real flow tricky:
 - the XSRF cookie, which must come back as a form field;
 - a User Device Confirmation page after every login;
-- calendars named with a school-year prefix, including "26-27PK" beside
-  "26-27VPK-PK";
+- calendars named with a school-year prefix, grouped under schools, one of
+  which has both "26-27PK" and "26-27VPK-PK";
 - a filter list to find the roster filter in;
 - a form-POST export.
 
@@ -30,6 +30,12 @@ CALENDARS = {  # name -> (IC calendar id, the school whose students it holds)
     "26-27GEMS": ("102", "2543"),
     "26-27PK": ("106", "2544"),
     "26-27VPK-PK": ("109", "default"),
+    "25-26FHMS": ("91", "2542"),
+}
+SCHOOLS = {  # state school number -> its calendars; 820 has a pre-K one too
+    "052": ["26-27FHMS", "25-26FHMS"],
+    "817": ["26-27GEMS"],
+    "820": ["26-27PK", "26-27VPK-PK"],
 }
 
 
@@ -114,15 +120,24 @@ def add_ic_routes(
     async def landing():
         return HTMLResponse("<html><title>Infinite Campus</title></html>")
 
-    @app.get("/campus/adhoc/dataWizard/dataWizard.xsl", response_class=HTMLResponse)
-    async def wizard(request: Request):
-        if not _logged_in(request):
+    @app.get("/campus/prism")
+    async def prism(request: Request, x: str):
+        if not _logged_in(request) or x != "calendar.Calendar-schoolCalendar":
             return HTMLResponse(login_page)
-        options = "".join(
-            f"<option value='{calendar_id}'>{name}</option>"
-            for name, (calendar_id, _) in CALENDARS.items()
+        schools = "".join(
+            f"<School schoolID='{number}' number='{number}'>"
+            + "".join(
+                f"<Calendar calendarID='{CALENDARS[name][0]}' name='{name}' "
+                f"active='{str(name.startswith('26-27')).lower()}'/>"
+                for name in names
+            )
+            + "</School>"
+            for number, names in SCHOOLS.items()
         )
-        return HTMLResponse(f"<form><select id='calendarID'>{options}</select></form>")
+        return Response(
+            f"<campusRoot><SchoolCalendar>{schools}</SchoolCalendar></campusRoot>",
+            media_type="text/xml",
+        )
 
     @app.get("/campus/adhoc/filters/filterList.xsl", response_class=HTMLResponse)
     async def filter_list(request: Request):

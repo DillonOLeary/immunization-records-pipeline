@@ -101,3 +101,25 @@ def test_an_unreadable_school_record_sends_nothing(mock_aisr):
         registry.submit_roster(School("2542", "FHMS"), "rows\n")
 
     assert mock_aisr.received_uploads == []
+
+
+def test_schools_are_listed_with_their_state_numbers(mock_aisr):
+    mock_aisr.faults.school_fields["2543"] = {"allowBulkQuery": False}
+    mock_aisr.faults.school_fields["2544"] = {"mdeSchoolId": "unexpected"}
+
+    with open_registry(mock_aisr) as registry:
+        schools = registry.list_schools()
+
+    assert schools == [
+        School("2542", "SCHOOL 2542", "052"),
+        School("2544", "SCHOOL 2544", ""),  # no calendar can match it
+    ]
+
+
+@pytest.mark.parametrize("schools", [[], ["2542"]])
+def test_an_empty_or_unreadable_listing_is_an_error(mock_aisr, schools):
+    mock_aisr.app.state.schools = schools
+    mock_aisr.faults.school_fields["2542"] = {"name": None}
+
+    with open_registry(mock_aisr) as registry, pytest.raises(AISRActionFailedError):
+        registry.list_schools()

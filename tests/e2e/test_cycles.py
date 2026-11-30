@@ -402,6 +402,7 @@ def test_a_refused_miic_login_fails_now_instead_of_waiting(world, capsys, monkey
 def test_canary_reports_every_failing_check(world, capsys):
     # A refused MIIC login must not hide whether IC and the known set work.
     world.set_schools(["2542", "2543"], ic=True)
+    world.run("canary", capsys)  # so the schools are on file
     world.aisr.faults.login_refused = True
 
     code, result = world.run("canary", capsys)
@@ -454,6 +455,63 @@ def test_a_failed_export_sends_the_roster_on_file_then_fails_naming_it(world, ca
         "failed_schools": [],
         "stale_schools": ["2543"],
     }
+
+
+def test_a_schools_calendars_are_all_sent_unless_excluded(world, capsys, monkeypatch):
+    world.set_schools(["2544"], ic=True)
+    world.run("run", capsys)
+    assert world.aisr.ic.exports == ["26-27PK"]  # VPK-PK is excluded
+
+    monkeypatch.setenv("IC_EXCLUDE_CALENDARS", "")
+    world.run("canary", capsys)
+    assert world.aisr.ic.exports[1:] == ["26-27PK", "26-27VPK-PK"]
+
+
+def test_a_mistyped_exclusion_lets_no_one_in(world, capsys, monkeypatch):
+    monkeypatch.setenv("IC_EXCLUDE_CALENDARS", "VPKPK")
+    world.set_schools(["2544"], ic=True)
+
+    code, result = world.run("canary", capsys)
+
+    assert (code, result["failed_checks"]) == (1, ["RosterCheckFailed"])
+    assert world.aisr.ic.exports == []
+
+
+def test_a_new_school_in_aisr_is_included_by_itself(world, capsys):
+    world.run("canary", capsys)
+    world.set_schools(["2542", "2543", "2544"])
+
+    _, result = world.run("canary", capsys)
+
+    assert result["schools_checked"] == 3
+
+
+def test_a_school_aisr_stops_listing_is_not_dropped(world, capsys):
+    world.run("canary", capsys)
+    world.aisr.app.state.schools = ["2542"]
+
+    _, result = world.run("canary", capsys)
+
+    assert result["schools_checked"] == 2
+
+
+def test_an_unlistable_aisr_uses_the_schools_on_file(world, capsys):
+    world.run("canary", capsys)
+    world.aisr.faults.school_list_status = 500
+
+    code, _ = world.run("run", capsys)
+
+    assert code == 0
+    assert sorted(world.aisr.received_uploads) == ["2542", "2543"]
+
+
+def test_with_no_school_list_at_all_the_run_fails_and_sends_nothing(world, capsys):
+    world.aisr.faults.school_list_status = 500
+
+    code, _ = world.run("run", capsys)
+
+    assert code == 1
+    assert world.aisr.received_uploads == []
 
 
 def test_a_roster_that_collapsed_is_refused(world, capsys):
@@ -537,6 +595,7 @@ def test_canary_alerts_on_overdue_files_without_failing(world, capsys):
 
 
 def test_canary_reports_overdue_files_alongside_a_failure(world, capsys):
+    world.run("canary", capsys)  # so the schools are on file
     world.drive.files["2020-01-01_0321_new_01-of-01.csv"] = ""
     world.aisr.faults.login_refused = True
 

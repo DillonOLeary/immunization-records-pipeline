@@ -162,7 +162,7 @@ def refresh_rosters(ctx: RunContext, schools: list[School]) -> dict[str, str]:
         with ctx.open_rosters() as source:
             for school in schools:
                 try:
-                    roster = source.export_roster(school.id)
+                    roster = source.export_roster(school)
                     count = check_roster(roster, _on_file(ctx, school.id))
                     ctx.objects.write_text(roster_path(school.id), roster, "text/csv")
                 except Exception as error:
@@ -197,7 +197,7 @@ def check_roster_exports(ctx: RunContext) -> tuple[int, int]:
             for school in ctx.schools:
                 try:
                     count = check_roster(
-                        source.export_roster(school.id), _on_file(ctx, school.id)
+                        source.export_roster(school), _on_file(ctx, school.id)
                     )
                 except Exception as error:
                     failed += 1

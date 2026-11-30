@@ -18,7 +18,11 @@ import pytest
 import requests
 import uvicorn
 from fastapi import FastAPI
-from minnesota_immunization_mock.server import MockFaults, create_mock_app
+from minnesota_immunization_mock.server import (
+    SCHOOL_NUMBERS,
+    MockFaults,
+    create_mock_app,
+)
 
 
 @dataclass
@@ -86,6 +90,7 @@ def mock_aisr(_mock_aisr_server: MockAisr) -> MockAisr:
     _mock_aisr_server.faults.clear()
     _mock_aisr_server.received_uploads.clear()
     _mock_aisr_server.app.state.uploaded_at.clear()
+    _mock_aisr_server.app.state.schools = list(SCHOOL_NUMBERS)
     _mock_aisr_server.app.state.ic.reset()
     return _mock_aisr_server
 

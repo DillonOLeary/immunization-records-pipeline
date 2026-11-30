@@ -37,8 +37,8 @@ resource "google_cloud_run_v2_job" "pipeline" {
           value = var.period_format
         }
         env {
-          name  = "SCHOOLS"
-          value = join(",", [for id, calendar in var.schools : calendar == "" ? id : "${id}=${calendar}"])
+          name  = "IC_EXCLUDE_CALENDARS"
+          value = join(",", var.infinite_campus.exclude_calendars)
         }
         env {
           name  = "AISR_AUTH_URL"

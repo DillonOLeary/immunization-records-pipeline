@@ -9,9 +9,10 @@ HTTP requests the Data Export wizard makes:
    it is continued *without* recognizing the device. Each login emails
    the account owner, and trusting a device is a human's decision.
 2. Find the district's saved roster filter by name, and each school's
-   calendar by its code (config's "FHMS" matches "26-27FHMS", so the
-   school-year prefix rolls over without a config change).
-3. Export: a form POST to the delimited extract for that calendar,
+   calendars by its state school number: every active one, less the
+   excluded codes ("VPK-PK" excludes "26-27VPK-PK"; the school-year prefix
+   rolls over by itself).
+3. Export: a form POST to the delimited extract for each calendar,
    pipe-delimited with a header. The filter is built to produce MIIC's
    bulk-query layout.
 
@@ -23,16 +24,18 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from urllib.parse import urljoin
+from xml.etree import ElementTree
 
 import requests
 from bs4 import BeautifulSoup
 from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
-from mn_immunization.workflow.ports import RosterSourceOpener
+from mn_immunization.records.roster import merge_rosters
+from mn_immunization.workflow.ports import RosterSourceOpener, School
 
 logger = logging.getLogger(__name__)
 
@@ -40,12 +43,7 @@ TIMEOUT = (10, 60)
 EXPORT_TIMEOUT = (10, 300)
 TRANSIENT_STATUSES = frozenset({502, 503, 504})
 
-WIZARD = (
-    "adhoc/dataWizard/dataWizard.xsl?filters=1&x=dataWarehouse.WarehouseSettings"
-    "&x=calendar.Calendar-schoolCalendar&objRights=adhoc.exportWizard"
-    "&x=user.Outline-getToolRightsSkipCal&toolCode=adhoc.query"
-    "&x=user.ToolUsageLog-logAccess"
-)
+CALENDARS = "prism?x=calendar.Calendar-schoolCalendar"
 FILTERS = (
     "adhoc/filters/filterList.xsl?x=dataWarehouse.WarehouseSettings&filters=1"
     "&base=&mode=dataWizard&type=adHocExport&nodeID=&objRights="
@@ -69,7 +67,7 @@ class IcError(Exception):
 
 class IcLoginError(IcError):
     """Not logged in afterwards: wrong credentials, a changed login flow, or
-    an account without Data Export rights."""
+    an account that cannot see its calendars."""
 
 
 def _is_transient(error: BaseException) -> bool:
@@ -97,42 +95,37 @@ class IcSite:
     base_url: str  # e.g. https://<district>.infinitecampus.org/campus
     app_name: str  # the district's login app, e.g. "wstpaul"
     roster_filter: str  # the saved ad hoc filter that produces MIIC rosters
+    exclude_calendars: tuple[str, ...] = ()  # codes, without the school year
 
 
 @dataclass
 class IcClient:
     session: requests.Session
     site: IcSite
-    calendars: Mapping[str, str]  # school id -> its calendar code ("FHMS")
-    calendar_ids: dict[str, str]  # calendar name ("26-27FHMS") -> IC id
+    calendars: dict[str, list[str]]  # state school number -> IC calendar ids
     _filter_id: str | None = field(default=None, init=False)
 
-    def export_roster(self, school_id: str) -> str:
+    def export_roster(self, school: School) -> str:
         """The school's roster through the district's filter: MIIC's
-        bulk-query layout, pipe-delimited, with a header."""
-        calendar_id = self._calendar_id(self.calendars[school_id])
+        bulk-query layout, pipe-delimited, with a header. All its calendars,
+        each student once."""
+        calendar_ids = self.calendars.get(school.number, [])
+        if not calendar_ids:
+            raise IcError(f"school {school.id}: no calendar for its state number")
+        return merge_rosters([self._export(school, c) for c in calendar_ids])
+
+    def _export(self, school: School, calendar_id: str) -> str:
         url = urljoin(f"{_base(self.site)}/", EXPORT.format(filter_id=self._filter()))
         response = _post_export(self.session, url, calendar_id)
         if response.status_code != 200:
             raise IcError(
                 f"HTTP {response.status_code} exporting the roster for school "
-                f"{school_id}",
+                f"{school.id}",
                 response.status_code,
             )
         if "csv" not in response.headers.get("content-type", ""):
-            raise IcError(f"no CSV exporting the roster for school {school_id}")
+            raise IcError(f"no CSV exporting the roster for school {school.id}")
         return response.content.decode("utf-8-sig")
-
-    def _calendar_id(self, code: str) -> str:
-        pattern = re.compile(rf"\d{{2}}-\d{{2}}{re.escape(code)}")
-        matches = [
-            calendar_id
-            for name, calendar_id in self.calendar_ids.items()
-            if name == code or pattern.fullmatch(name)
-        ]
-        if len(matches) != 1:
-            raise IcError(f"calendar {code}: {len(matches)} matches")
-        return matches[0]
 
     def _filter(self) -> str:
         if self._filter_id is None:
@@ -230,24 +223,34 @@ def _continue_without_recognizing(
     )
 
 
-def _calendar_ids(session: requests.Session, site: IcSite) -> dict[str, str]:
-    """The Data Export wizard's calendar list: proof the login worked and
-    the account may export."""
-    page = _get(session, f"{_base(site)}/{WIZARD}")
-    select = BeautifulSoup(page.text, "html.parser").find("select", id="calendarID")
-    if select is None:
-        raise IcLoginError("not logged in, or no Data Export rights")
-    return {
-        option.get_text(strip=True): str(option.get("value"))
-        for option in select.find_all("option")
-        if option.get("value")
-    }
+def _calendars(session: requests.Session, site: IcSite) -> dict[str, list[str]]:
+    """State school number -> the ids of its active calendars, less the
+    excluded ones. An exclusion that matches nothing raises: a typo must
+    not quietly let a calendar's students in."""
+    page = _get(session, f"{_base(site)}/{CALENDARS}")
+    try:
+        schools = ElementTree.fromstring(page.content).findall("SchoolCalendar/School")
+    except ElementTree.ParseError:
+        schools = []
+    if not schools:
+        raise IcLoginError("not logged in, or no calendar rights")
+    unused = set(site.exclude_calendars)
+    calendars: dict[str, list[str]] = {}
+    for school in schools:
+        for calendar in school.findall("Calendar[@active='true']"):
+            code = re.sub(r"^\d{2}-\d{2}", "", calendar.get("name", ""))
+            if code in site.exclude_calendars:
+                unused.discard(code)
+                continue
+            ids = calendars.setdefault(school.get("number", ""), [])
+            ids.append(calendar.get("calendarID", ""))
+    if unused:
+        raise IcError(f"excluded calendars not found: {', '.join(sorted(unused))}")
+    return calendars
 
 
 @contextmanager
-def ic_session(
-    site: IcSite, username: str, password: str, calendars: Mapping[str, str]
-) -> Iterator[IcClient]:
+def ic_session(site: IcSite, username: str, password: str) -> Iterator[IcClient]:
     """Log into Infinite Campus and yield a client. The session simply
     ends; IC expires it."""
     with requests.Session() as session:
@@ -255,14 +258,11 @@ def ic_session(
         yield IcClient(
             session=session,
             site=site,
-            calendars=calendars,
-            calendar_ids=_calendar_ids(session, site),
+            calendars=_calendars(session, site),
         )
 
 
-def ic_opener(
-    secret: Callable[[str], str], site: IcSite, calendars: Mapping[str, str]
-) -> RosterSourceOpener:
+def ic_opener(secret: Callable[[str], str], site: IcSite) -> RosterSourceOpener:
     """A RosterSourceOpener for the district's IC, logging in with the
     credentials from `secret`, read when first needed."""
     credentials: list[str] = []
@@ -273,6 +273,6 @@ def ic_opener(
                 [secret("infinite-campus-username"), secret("infinite-campus-password")]
             )
         username, password = credentials
-        return ic_session(site, username, password, calendars)
+        return ic_session(site, username, password)
 
     return open_rosters

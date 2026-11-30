@@ -37,17 +37,13 @@ variable "google_drive_folder_id" {
   default     = ""
 }
 
-variable "schools" {
-  description = "AISR school id -> IC calendar code without its school year (\"\" when rosters are uploaded by hand). A wrong code sends a school's students to another school's nurse"
-  type        = map(string)
-}
-
 variable "infinite_campus" {
   description = "The district's Infinite Campus; empty base_url: rosters are uploaded by hand"
   type = object({
-    base_url      = string
-    app_name      = string
-    roster_filter = string
+    base_url          = string
+    app_name          = string
+    roster_filter     = string
+    exclude_calendars = optional(list(string), []) # codes, without the school year
   })
   default = { base_url = "", app_name = "", roster_filter = "" }
 }

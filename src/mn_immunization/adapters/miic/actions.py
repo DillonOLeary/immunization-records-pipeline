@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -19,6 +20,7 @@ from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponen
 from mn_immunization.workflow.ports import (
     RegistryError,
     RosterNotSentError,
+    School,
     StagedResults,
 )
 
@@ -86,6 +88,45 @@ class S3UploadHeaders:
     iddis: str
     host: str
     content_type: str = "text/csv"
+
+
+@_transient_retry
+def list_schools(
+    session: requests.Session, base_url: str, access_token: str
+) -> list[School]:
+    """The active schools this account may bulk query. Read-only. A row
+    that cannot be read raises: a school must not vanish unnoticed."""
+    res = session.get(
+        f"{base_url}/school/list/public",
+        headers={"Authorization": f"Bearer {access_token}"},
+        timeout=60,
+    )
+    if res.status_code != 200:
+        raise AISRActionFailedError(
+            f"HTTP {res.status_code} listing schools", status_code=res.status_code
+        )
+    try:
+        schools = [
+            School(
+                id=str(row["id"]),
+                name=row["name"].strip().rstrip("."),
+                number=_state_school_number(row["mdeSchoolId"], row["districtId"]),
+            )
+            for row in res.json()
+            if row["allowBulkQuery"] and row["status"] == "A"
+        ]
+    except (ValueError, KeyError, TypeError, AttributeError):
+        raise AISRActionFailedError("unreadable school listing") from None
+    if not schools:
+        raise AISRActionFailedError("no schools listed")
+    return schools
+
+
+def _state_school_number(mde_id: str, district: str) -> str:
+    """ "819" from 010197819000: type, district, school, site. "" if it is
+    not laid out so, and then no calendar can match it."""
+    match = re.fullmatch(rf"\d{{2}}{re.escape(district)}(\d{{3}})000", mde_id or "")
+    return match.group(1) if match else ""
 
 
 @_transient_retry
