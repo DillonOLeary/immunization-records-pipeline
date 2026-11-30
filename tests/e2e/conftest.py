@@ -51,7 +51,6 @@ SECRETS = {
     "infinite-campus-username": "ic_user",
     "infinite-campus-password": "ic_password",
 }
-IC_CALENDARS = {"2542": "FHMS", "2543": "GEMS", "2544": "PK"}
 
 
 @dataclass
@@ -64,14 +63,11 @@ class World:
     last_run_id: str = ""
 
     def set_schools(self, school_ids: list[str], ic: bool = False) -> None:
-        """Configure the schools and put a roster per school in the bucket;
+        """The schools AISR lists. Puts a roster per school in the bucket;
         with `ic`, rosters are to be exported from the fake Infinite Campus."""
         for school_id in school_ids:
             self.bucket.write(roster_path(school_id), "roster rows\n")
-        self.setenv(
-            "SCHOOLS",
-            ",".join(f"{s}={IC_CALENDARS[s]}" if ic else s for s in school_ids),
-        )
+        self.aisr.app.state.schools = list(school_ids)
         self.setenv("IC_BASE_URL", self.aisr.ic_url if ic else "")
 
     def run(self, cycle: str, capsys) -> tuple[int, dict]:
@@ -149,6 +145,7 @@ def world(monkeypatch, mock_aisr, caplog):
     monkeypatch.setenv("AISR_UPLOAD_HOST", "mock-s3-host")
     monkeypatch.setenv("IC_APP_NAME", "wstpaul")
     monkeypatch.setenv("IC_ROSTER_FILTER", "MIIC Oct 2023")
+    monkeypatch.setenv("IC_EXCLUDE_CALENDARS", "VPK-PK")
 
     w = World(bucket=bucket, drive=drive, aisr=mock_aisr, setenv=monkeypatch.setenv)
     w.set_schools(["2542", "2543"])

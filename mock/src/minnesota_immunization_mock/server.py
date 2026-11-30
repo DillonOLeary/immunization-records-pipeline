@@ -43,6 +43,10 @@ REQUIRED_UPLOAD_HEADERS = {
 }
 
 
+SCHOOL_NUMBERS = {"2542": "052", "2543": "817", "2544": "820"}
+"""Each school's state school number, inside its mdeSchoolId."""
+
+
 @dataclass
 class MockFaults:
     """Per-school failures. Status maps are school id -> HTTP status."""
@@ -54,6 +58,7 @@ class MockFaults:
     malformed_results: set[str] = field(default_factory=set)
     # AISR's record of a school: its HTTP status, or a field overridden.
     school_status: dict[str, int] = field(default_factory=dict)
+    school_list_status: int = 0
     school_fields: dict[str, dict] = field(default_factory=dict)
     # Keep listing the previous results even after a new upload, as real
     # AISR did on 2026-10-01 in the minutes after a submission.
@@ -68,6 +73,7 @@ class MockFaults:
         self.no_results.clear()
         self.malformed_results.clear()
         self.school_status.clear()
+        self.school_list_status = 0
         self.school_fields.clear()
         self.stale_listing.clear()
         self.login_refused = False
@@ -93,6 +99,7 @@ def create_mock_app(
     app = FastAPI(title="Mock AISR Server")
     app.state.faults = faults or MockFaults()
     app.state.received_uploads = []
+    app.state.schools = list(SCHOOL_NUMBERS)  # ids AISR lists
     app.state.uploaded_at = {}  # school id -> epoch ms of its latest upload
     add_ic_routes(app, base_url)  # a fake Infinite Campus under /campus
 
@@ -171,11 +178,22 @@ def create_mock_app(
     def school_record(school_id: str) -> dict:
         return {
             "id": int(school_id),
+            "name": f"SCHOOL {school_id}.",
             "districtId": "0197",
+            "mdeSchoolId": f"010197{SCHOOL_NUMBERS.get(school_id, '999')}000",
+            "status": "A",
+            "allowBulkQuery": True,
             "classification": "N",
             "contact": {"email": "nurse@example.test"},
             **app.state.faults.school_fields.get(school_id, {}),
         }
+
+    @app.get("/school/list/public")
+    async def list_schools(request: Request):
+        _require_bearer(request)
+        if app.state.faults.school_list_status:
+            return JSONResponse({}, status_code=app.state.faults.school_list_status)
+        return [school_record(school_id) for school_id in app.state.schools]
 
     @app.get("/school/{school_id}")
     async def get_school(school_id: str, request: Request):

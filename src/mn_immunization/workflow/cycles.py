@@ -34,6 +34,7 @@ from mn_immunization.workflow.known import load_known_records
 from mn_immunization.workflow.periods import OpenPeriod, period_key
 from mn_immunization.workflow.ports import RunLedger
 from mn_immunization.workflow.runner import run_to_completion
+from mn_immunization.workflow.schools import discover_schools, stored_schools
 from mn_immunization.workflow.services import Services
 from mn_immunization.workflow.steps.delivery import (
     deliver_records,
@@ -73,9 +74,13 @@ def pipeline_run(
     try:
         with tempfile.TemporaryDirectory() as temp_dir:
             district = services.district
-            schools = list(district.schools)
+            # A tick works on the schools its period opened with.
+            schools = stored_schools(services.objects) if kind == "tick" else []
+            schools = schools or discover_schools(
+                services.objects, district.open_registry
+            )
             logger.info(
-                "Configured for %d schools: %s",
+                "%d schools: %s",
                 len(schools),
                 ", ".join(s.name for s in schools),
             )

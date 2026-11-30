@@ -43,6 +43,22 @@ class RosterFormatError(ValueError):
         self.problem = problem
 
 
+def merge_rosters(rosters: list[str]) -> str:
+    """Several rosters as one: the first's header, each distinct row once.
+    A lone roster is returned untouched."""
+    if len(rosters) == 1:
+        return rosters[0]
+    parsed = [list(csv.reader(io.StringIO(r), delimiter="|")) for r in rosters]
+    headers = {tuple(rows[0]) if rows else () for rows in parsed}
+    if len(headers) != 1:
+        raise RosterFormatError("calendars export different layouts")
+    rows = dict.fromkeys(tuple(row) for rows in parsed for row in rows[1:] if row)
+    buffer = io.StringIO()
+    writer = csv.writer(buffer, delimiter="|", lineterminator="\n")
+    writer.writerows([*headers, *rows])
+    return buffer.getvalue()
+
+
 def roster_rows(text: str) -> int:
     """Validate a roster's layout; returns its number of student rows."""
     rows = [row for row in csv.reader(io.StringIO(text), delimiter="|") if row]

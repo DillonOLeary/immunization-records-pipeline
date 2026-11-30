@@ -35,6 +35,7 @@ src/mn_immunization/
     runner.py            the loop: decide, execute, terminal event
     steps/               one executor per step: submit, staging, diff, delivery
     known.py             the known set (fail-closed), diff, commit
+    schools.py           which schools: the registry's list, kept on file
     layout.py            where things live in the bucket
     cycles.py            run, tick, canary, refresh
     settings.py          every environment variable, parsed once
@@ -123,6 +124,7 @@ ledger/claims/<period>_query_<school_id>          one roster per school per peri
 ledger/claims/<YYYY-MM-DD>_diff_<hash>            one delivery per content
 rosters/<school_id>.csv                           each school's latest roster
 known/records.csv                                 every record delivered: the only other PHI
+schools.json                                       the schools AISR has listed
 known/committed.json                              marker: a count and a hash, no PHI
 ```
 
@@ -158,6 +160,11 @@ set; safe any time because IC imports are idempotent.
 
 - Login scrapes the Keycloak form action and posts back to it, so flow
   parameters can change without breaking it.
+- The schools are the ones AISR lists for the account. Infinite Campus
+  calendars join them by state school number (819 in AISR's
+  010197819000): all active ones, less `IC_EXCLUDE_CALENDARS`. ISD 197's
+  VPK-PK calendar is under Pilot Knob, so only the exclusion keeps it out;
+  one that matches nothing fails.
 - A school's upload metadata (contact, classification, district) is read
   from AISR just before its upload. MDH signs uploads with its own record,
   so a stale copy is refused: HTTP 403 (November 2026).

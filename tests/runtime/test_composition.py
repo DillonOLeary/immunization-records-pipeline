@@ -30,20 +30,10 @@ def test_no_drive_folder_means_no_delivery(monkeypatch):
     assert services.delivery is None
 
 
-def test_the_district_comes_from_settings(monkeypatch):
-    services = build(
-        monkeypatch,
-        schools=(("2542", "FHMS"), ("887", "GEMS")),
-        ic_base_url="https://ic.test/campus",
-    )
-
-    schools = [(s.id, s.name) for s in services.district.schools]
-    assert schools == [("2542", "FHMS"), ("887", "GEMS")]
+def test_infinite_campus_is_the_roster_source_when_configured(monkeypatch):
+    services = build(monkeypatch, ic_base_url="https://ic.test/campus")
     assert services.district.open_rosters is not None
 
 
 def test_without_infinite_campus_rosters_are_on_file(monkeypatch):
-    services = build(monkeypatch, schools=(("2542", ""),))
-
-    assert [(s.id, s.name) for s in services.district.schools] == [("2542", "2542")]
-    assert services.district.open_rosters is None
+    assert build(monkeypatch).district.open_rosters is None

@@ -24,6 +24,7 @@ from mn_immunization.adapters.miic.actions import (
     bulk_query_aisr,
     get_and_download_vaccination_records,
     get_school_upload,
+    list_schools,
     staged_results,
 )
 from mn_immunization.adapters.miic.authenticate import login, logout
@@ -48,6 +49,9 @@ class AisrClient:
     upload_host: str  # MDH's ingest bucket
     temp: Path
 
+    def list_schools(self) -> list[School]:
+        return list_schools(self.session, self.api_base_url, self.access_token)
+
     def submit_roster(self, school: School, roster: str) -> None:
         """Upload a school's roster as a bulk query. The roster is written
         to a local file first because MDH signing has always been sent the
@@ -56,7 +60,7 @@ class AisrClient:
             upload = get_school_upload(
                 self.session, self.api_base_url, self.access_token, school.id
             )
-            path = self.temp / f"{school.name}_query.csv"
+            path = self.temp / f"{school.id}_query.csv"
             path.write_text(roster, encoding="utf-8")
         except Exception as error:
             raise RosterNotSentError(

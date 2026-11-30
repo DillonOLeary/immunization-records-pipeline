@@ -6,6 +6,5 @@
   "billing_account": "XXXXXX-XXXXXX-XXXXXX",
   "image": "us-central1-docker.pkg.dev/mn-immun-sandbox-CHANGE-ME/pipeline/job:latest",
   "google_drive_folder_id": "",
-  "schools": {},
   "alert_email": ""
 }
