@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.11.5"
 resolution-markers = [
     "python_full_version >= '3.14'",
@@ -633,7 +633,7 @@ wheels = [
 
 [[package]]
 name = "google-cloud-secret-manager"
-version = "2.32.0"
+version = "2.33.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "google-api-core", extra = ["grpc"] },
@@ -643,9 +643,9 @@ dependencies = [
     { name = "proto-plus" },
     { name = "protobuf" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/09/02/472bdf6b83f78a9dfce9530811f3df0a1f5e3cb83ac631d2d82037fc21ea/google_cloud_secret_manager-2.32.0.tar.gz", hash = "sha256:104635f69f094f717caf0b68adf623f0f0cf7b3236dcba12d3a503e8637017e8", size = 286123, upload-time = "2026-11-05T18:40:19.95Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/86/3c/8c1ec941d66597c43b65502fcc9019cd79881261cfde0014f4e0c920e6c2/google_cloud_secret_manager-2.33.0.tar.gz", hash = "sha256:d94deb78a4f12b7edc4978cb5a41c9f4b66d77662cfd5897ecf57a19a0b3e8fb", size = 350369, upload-time = "2026-12-03T19:48:52.94Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/08/b7/b4fcf7d01d9deb3162975fef788845cf45fd2c923e4544aa9904a184c248/google_cloud_secret_manager-2.32.0-py3-none-any.whl", hash = "sha256:74eb64fb0bcdd7369ba95b17685860900cfbd2c07a2a8c043680cb25a1197860", size = 230048, upload-time = "2026-11-05T18:39:33.09Z" },
+    { url = "https://files.pythonhosted.org/packages/15/af/cbc99317372f8721024a9430ce125a4e89c0a555e2c131fff99849a2e179/google_cloud_secret_manager-2.33.0-py3-none-any.whl", hash = "sha256:70c5cd2fa17ca62521b9090237222a4c861688f30784ddb7c2ddbb8e728a3e2f", size = 284586, upload-time = "2026-12-03T19:48:22.52Z" },
 ]
 
 [[package]]
