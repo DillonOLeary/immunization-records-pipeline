@@ -36,6 +36,7 @@ src/mn_immunization/
     steps/               one executor per step: submit, staging, diff, delivery
     known.py             the known set (fail-closed), diff, commit
     schools.py           which schools: the registry's list, kept on file
+    notices.py           which import-queue emails are due (pure)
     layout.py            where things live in the bucket
     cycles.py            run, tick, canary, refresh
     settings.py          every environment variable, parsed once
@@ -45,6 +46,7 @@ src/mn_immunization/
     miic/                AISR: login, actions, parsing, the Registry
     infinite_campus/     IC: login and the roster export, the RosterSource
     drive/               the Drive folder: the Delivery
+    gmail/               import-queue emails: the Notifier
     gcs/                 object store, ledger, secrets
   runtime/
     config.py            the district, bound to its adapters
@@ -151,7 +153,14 @@ Deliveries land in one flat folder as files of at most 25,000 rows
 `YYYY-MM-DD_HHMM_<new|refresh>_NN-of-MM.csv` in district time. A file
 there needs importing into Infinite Campus; staff delete it once done. A
 delivered file that disappears is recorded as ImportConfirmed; the canary
-emails about any lingering 7 days or more. The `drive.file` scope sees
+emails about any lingering 7 days or more. The folder's account also emails the people around it
+(`notices.py` decides, `adapters/gmail` sends, after every run and tick):
+the importers when a delivery lands and again after 2 business days; an
+escalation contact after 5, then weekly; and, once the folder is empty,
+the nurses (AISR's school contacts) that Infinite Campus should be
+current. Messages carry names, counts and dates only, and each goes once
+(NoticeSent). Who gets them is the `notification-recipients` secret;
+without it nothing is sent. The `drive.file` scope sees
 only the pipeline's own files. `refresh` fetches every school's latest
 results (no roster goes out), delivers all of them, and rebuilds the known
 set; safe any time because IC imports are idempotent.

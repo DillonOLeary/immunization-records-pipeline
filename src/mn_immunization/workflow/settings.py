@@ -90,6 +90,10 @@ class Settings:
     query_period_format: str = "%Y-%m"  # QUERY_PERIOD_FORMAT
     import_reminder_days: int = 7  # IMPORT_REMINDER_DAYS
     delivery_file_rows: int = 25000  # DELIVERY_FILE_ROWS: rows per Drive file
+    # Business days a delivered file waits before a reminder to the
+    # importers, and before an escalation (NOTIFY_*_DAYS).
+    notify_reminder_days: int = 2
+    notify_escalation_days: int = 5
     aisr_auth_url: str = ""  # AISR_AUTH_URL: AISR's login (Keycloak)
     aisr_api_url: str = ""  # AISR_API_URL
     aisr_upload_host: str = ""  # AISR_UPLOAD_HOST: MDH's ingest bucket
@@ -115,6 +119,8 @@ class Settings:
             query_period_format=env.get("QUERY_PERIOD_FORMAT") or "%Y-%m",
             import_reminder_days=_int(env, "IMPORT_REMINDER_DAYS", 7),
             delivery_file_rows=_int(env, "DELIVERY_FILE_ROWS", 25000, minimum=1),
+            notify_reminder_days=_int(env, "NOTIFY_REMINDER_DAYS", 2, minimum=1),
+            notify_escalation_days=_int(env, "NOTIFY_ESCALATION_DAYS", 5, minimum=1),
             aisr_auth_url=_required(env, "AISR_AUTH_URL"),
             aisr_api_url=_required(env, "AISR_API_URL"),
             aisr_upload_host=_required(env, "AISR_UPLOAD_HOST"),

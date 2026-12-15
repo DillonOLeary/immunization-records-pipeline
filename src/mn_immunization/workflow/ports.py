@@ -29,6 +29,7 @@ class School:
     id: str
     name: str
     number: str = ""
+    contact: str = ""  # the registry's contact for the school (its nurse)
 
 
 class RegistryError(Exception):
@@ -139,6 +140,18 @@ class Delivery(Protocol):
 
     def list_filenames(self) -> set[str]:
         """Names of the files this app has in the queue right now."""
+        ...
+
+
+class Notifier(Protocol):
+    """Email to the people around the import queue. Roles, not addresses:
+    the notifier knows who each audience is."""
+
+    def send(
+        self, audience: str, subject: str, body: str, also_to: tuple[str, ...]
+    ) -> bool:
+        """Send to the audience plus `also_to`. False, sending nothing, if
+        no one is configured for it."""
         ...
 
 

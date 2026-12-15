@@ -44,6 +44,7 @@ PORT_MODULES = {f"{PACKAGE}.workflow.ports", f"{PACKAGE}.workflow.events"}
 PURE_MODULES = {
     f"{PACKAGE}.workflow.policy",
     f"{PACKAGE}.workflow.periods",
+    f"{PACKAGE}.workflow.notices",
 }
 """The decider and the period key: standard library and records only.
 (history.py also folds events, so it may import the event vocabulary.)"""

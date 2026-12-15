@@ -108,6 +108,22 @@ class History:
             and entry.data.get("content_hash") == content_hash
         }
 
+    def delivered_rows(self) -> dict[str, int]:
+        """Drive file name -> its rows (0 when not recorded), in delivery
+        order."""
+        return {
+            entry.data["file_name"]: entry.data.get("rows", 0)
+            for entry in self._of(events.DELIVERED)
+            if entry.data.get("target") == "drive"
+        }
+
+    def notices_sent(self) -> set[tuple[str, str]]:
+        """(kind, key) of every notice sent."""
+        return {
+            (entry.data["kind"], entry.data["key"])
+            for entry in self._of(events.NOTICE_SENT)
+        }
+
     def confirmed_imports(self) -> set[str]:
         """Delivered files already recorded as imported."""
         return {entry.data["file_name"] for entry in self._of(events.IMPORT_CONFIRMED)}

@@ -35,11 +35,12 @@ from mn_immunization.adapters.gcs.ledger import (
 )
 from mn_immunization.adapters.gcs.storage import GcsObjectStore
 from mn_immunization.runtime.config import district_from_settings
+from mn_immunization.workflow import cycles
 from mn_immunization.workflow.layout import roster_path
 from mn_immunization.workflow.services import Clock, Services
 from mn_immunization.workflow.settings import Settings
 from tests.conftest import MockAisr
-from tests.fakes import FakeBucket, FakeDrive
+from tests.fakes import FakeBucket, FakeDrive, FakeNotifier
 
 BUCKET = "e2e-bucket"
 SECRETS = {
@@ -58,7 +59,9 @@ class World:
     bucket: FakeBucket
     drive: FakeDrive
     aisr: MockAisr
+    notifier: FakeNotifier
     setenv: Callable[[str, str], None]
+    working_hours: bool = True  # emails go only then; real time is not pinned
     printed: list[str] = field(default_factory=list)
     last_run_id: str = ""
 
@@ -75,7 +78,10 @@ class World:
         printed result)."""
         before = self.run_ids()
         code = job.main([cycle, "--trigger", "manual"], build=self.build)
-        (self.last_run_id,) = self.run_ids() - before
+        # The cycle's own run (a delivering one is followed by a notify run).
+        (self.last_run_id,) = {
+            run_id for run_id in self.run_ids() - before if run_id.startswith(cycle)
+        }
         printed = capsys.readouterr().out.strip().splitlines()[-1]
         self.printed.append(printed)
         return code, json.loads(printed)
@@ -83,7 +89,10 @@ class World:
     def tick(self, capsys) -> int:
         """Run one tick; an idle tick starts no run, so this returns only
         the exit code (the printed result is in `printed`)."""
+        before = self.run_ids()
         code = job.main(["tick", "--trigger", "scheduled"], build=self.build)
+        if new := self.run_ids() - before:  # an idle tick writes nothing
+            self.last_run_id = max(new)
         self.printed.append(capsys.readouterr().out.strip().splitlines()[-1])
         return code
 
@@ -100,6 +109,7 @@ class World:
             objects=GcsObjectStore(self.bucket),
             delivery=self.drive if settings.drive_folder_id else None,
             district=district_from_settings(settings, SECRETS.__getitem__),
+            notifier=self.notifier if settings.drive_folder_id else None,
         )
 
     def run_ids(self) -> set[str]:
@@ -147,7 +157,14 @@ def world(monkeypatch, mock_aisr, caplog):
     monkeypatch.setenv("IC_ROSTER_FILTER", "MIIC Oct 2023")
     monkeypatch.setenv("IC_EXCLUDE_CALENDARS", "VPK-PK")
 
-    w = World(bucket=bucket, drive=drive, aisr=mock_aisr, setenv=monkeypatch.setenv)
+    w = World(
+        bucket=bucket,
+        drive=drive,
+        aisr=mock_aisr,
+        notifier=FakeNotifier(),
+        setenv=monkeypatch.setenv,
+    )
+    monkeypatch.setattr(cycles, "in_working_hours", lambda now: w.working_hours)
     w.set_schools(["2542", "2543"])
     yield w
 

@@ -111,8 +111,8 @@ def test_schools_are_listed_with_their_state_numbers(mock_aisr):
         schools = registry.list_schools()
 
     assert schools == [
-        School("2542", "SCHOOL 2542", "052"),
-        School("2544", "SCHOOL 2544", ""),  # no calendar can match it
+        School("2542", "SCHOOL 2542", "052", "nurse@example.test"),
+        School("2544", "SCHOOL 2544", "", "nurse@example.test"),  # no calendar
     ]
 
 

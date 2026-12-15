@@ -20,7 +20,10 @@ import argparse
 import subprocess
 import sys
 
-SCOPES = ["https://www.googleapis.com/auth/drive.file"]
+SCOPES = [
+    "https://www.googleapis.com/auth/drive.file",  # its own files in the folder
+    "https://www.googleapis.com/auth/gmail.send",  # import-queue emails
+]
 SLOTS = ("drive-client-id", "drive-client-secret", "drive-refresh-token")
 """Secret Manager names. Names only: values are never printed."""
 

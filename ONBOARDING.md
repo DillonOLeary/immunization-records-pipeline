@@ -61,7 +61,15 @@ canary fails.
 2. Run `uv run infra/scripts/setup_google_drive_oauth.py credentials.json
    --project <project>`; it stores the three `drive-*` secrets. Then delete
    the JSON.
-3. Create the folder in that account's Drive, share it with the district's
+3. Optional, the import-queue emails: put who gets them in the
+   `notification-recipients` secret (nurses come from AISR by themselves).
+   Change it the same way any time; no deploy:
+
+   ```sh
+   printf '%s' '{"importers": ["..."], "escalation": ["..."], "also_cleared": []}' \
+     | gcloud secrets versions add notification-recipients --project <project> --data-file=-
+   ```
+4. Create the folder in that account's Drive, share it with the district's
    health staff, set `google_drive_folder_id` in the district JSON, and
    re-apply.
 

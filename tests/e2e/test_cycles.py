@@ -710,3 +710,73 @@ def test_the_phi_scan_catches_a_planted_leak():
     assert ("ledger", "8100231") in leaks
     assert all(surface != "master" for surface, _ in leaks)
     assert not find_leaks("INFO 2/2 schools staged", [], FakeBucket())
+
+
+# --- import-queue emails ---
+
+
+def kinds(world) -> list[str]:
+    return [s["audience"] for s in world.notifier.sent]
+
+
+def test_a_delivery_is_announced_and_a_cleared_folder_tells_the_nurses(world, capsys):
+    code, _ = world.run("run", capsys)
+    assert code == 0
+    assert kinds(world) == ["importers"]
+    assert "ready to import" in world.notifier.sent[0]["subject"]
+
+    world.tick(capsys)  # nothing new: no second email
+    assert kinds(world) == ["importers"]
+
+    world.drive.files.clear()  # imported and deleted
+    assert world.tick(capsys) == 0
+    assert kinds(world) == ["importers", "nurses"]
+    assert world.notifier.sent[1]["to"] == ("nurse@example.test",)
+    types = [e["type"] for e in world.latest_run_events()]
+    assert types == ["RunStarted", "NoticeSent", "RunCompleted"]
+
+
+def test_idle_ticks_with_nothing_due_write_nothing(world, capsys):
+    world.tick(capsys)
+    world.tick(capsys)
+    assert world.notifier.sent == []
+    assert not [n for n in world.bucket.objects if n.startswith("ledger/")]
+
+
+def test_a_file_left_waiting_gets_a_reminder_then_an_escalation(world, capsys):
+    world.run("run", capsys)  # delivers today's file and announces it
+    old = "2020-01-06_0321_new_01-of-01.csv"  # a Monday, long ago
+    world.drive.files[old] = ""
+
+    world.tick(capsys)
+
+    assert kinds(world)[1:] == ["escalation", "importers"]
+    assert old in world.notifier.sent[1]["body"]
+
+
+def test_without_recipients_nothing_is_sent_or_recorded_and_runs_still_pass(
+    world, capsys
+):
+    world.notifier.configured.clear()
+    code, _ = world.run("run", capsys)
+    assert code == 0
+    world.notifier.configured.add("importers")
+    world.tick(capsys)  # recipients arrived: the announcement goes now
+    assert kinds(world) == ["importers"]
+
+
+def test_a_failing_email_never_fails_the_pipeline(world, capsys):
+    world.notifier.error = ConnectionError("smtp down")
+    code, result = world.run("run", capsys)
+    assert (code, result["status"]) == (0, "success")
+    assert world.tick(capsys) == 0
+
+
+def test_out_of_hours_the_email_waits_for_the_next_tick_in_hours(world, capsys):
+    world.working_hours = False
+    world.run("run", capsys)  # delivers at night
+    assert world.notifier.sent == []
+
+    world.working_hours = True
+    world.tick(capsys)
+    assert kinds(world) == ["importers"]
