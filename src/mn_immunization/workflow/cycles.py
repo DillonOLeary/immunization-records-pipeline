@@ -36,6 +36,7 @@ from mn_immunization.workflow.ports import RunLedger
 from mn_immunization.workflow.runner import run_to_completion
 from mn_immunization.workflow.schools import discover_schools, stored_schools
 from mn_immunization.workflow.services import Services
+from mn_immunization.workflow.steps import notify
 from mn_immunization.workflow.steps.delivery import (
     deliver_records,
     overdue_files,
@@ -127,7 +128,9 @@ def run_cycle(services: Services, trigger: str = "scheduled") -> dict:
                 append_event(ctx.ledger, events.period_closed(other.key, "superseded"))
         append_event(ctx.ledger, events.period_opened(ctx.period))
         record_import_confirmations(ctx)
-        return run_to_completion(ctx)
+        result = run_to_completion(ctx)
+    run_notify_cycle(services, trigger)
+    return result
 
 
 def run_tick_cycle(services: Services, trigger: str = "scheduled") -> dict:
@@ -140,11 +143,51 @@ def run_tick_cycle(services: Services, trigger: str = "scheduled") -> dict:
     periods = History.from_runs(ledger.recent_runs()).open_periods()
     if not periods:
         logger.info("No open period; nothing to do")
-        return {"status": "idle"}
+        sent = run_notify_cycle(services, trigger)
+        return {"status": "idle", **({"notices": sent} if sent else {})}
     newest = periods[0]
     with pipeline_run("tick", services, trigger, ledger=ledger, period=newest) as ctx:
         record_import_confirmations(ctx)
-        return run_to_completion(ctx)
+        result = run_to_completion(ctx)
+    run_notify_cycle(services, trigger)
+    return result
+
+
+def run_notify_cycle(services: Services, trigger: str = "scheduled") -> int:
+    """Send the import-queue emails due now; returns how many went.
+
+    After every run and tick (so `ready` goes out with the delivery) and
+    on idle ticks (so reminders and `cleared` follow the folder within a
+    tick). A run of its own, written only if something is sent; never
+    raises, because an email must not fail the pipeline."""
+    if services.notifier is None or services.delivery is None:
+        return 0
+    now = services.clock.now()
+    ledger = services.new_ledger(new_run_id("notify", now))
+    try:
+        due = notify.notices_due(
+            services.delivery,
+            History.from_runs(ledger.recent_runs(months=3)),
+            stored_schools(services.objects),
+            services.settings,
+            now.astimezone(services.settings.time_zone).date(),
+        )
+    except Exception as error:
+        logger.warning("Notices not checked (%s)", type(error).__name__)
+        return 0
+    sent = 0
+    for notice in due:
+        if not notify.send(services.notifier, notice):
+            continue
+        if not sent:  # the run starts with its first email, not before
+            append_event(ledger, events.run_started(kind="notify", trigger=trigger))
+        sent += 1
+        append_event(
+            ledger, events.notice_sent(notice.kind, notice.key, notice.audience)
+        )
+    if sent:
+        append_event(ledger, events.run_completed(notices=sent))
+    return sent
 
 
 def run_refresh_cycle(services: Services, trigger: str = "manual") -> dict:

@@ -20,6 +20,7 @@ DIFF_COMPUTED = "DiffComputed"
 DELIVERED = "Delivered"
 MASTER_COMMITTED = "MasterCommitted"
 IMPORT_CONFIRMED = "ImportConfirmed"
+NOTICE_SENT = "NoticeSent"
 RUN_SKIPPED = "RunSkipped"
 RUN_WAITING = "RunWaiting"
 RUN_COMPLETED = "RunCompleted"
@@ -33,7 +34,7 @@ class LedgerEvent:
 
 
 def run_started(kind: str, trigger: str) -> LedgerEvent:
-    """kind: run|tick|canary|refresh; trigger: scheduled|manual."""
+    """kind: run|tick|canary|refresh|notify; trigger: scheduled|manual."""
     return LedgerEvent(RUN_STARTED, {"kind": kind, "trigger": trigger})
 
 
@@ -132,6 +133,12 @@ def master_committed(master_hash: str, record_count: int) -> LedgerEvent:
 
 def import_confirmed(file_name: str, how: str) -> LedgerEvent:
     return LedgerEvent(IMPORT_CONFIRMED, {"file_name": file_name, "how": how})
+
+
+def notice_sent(kind: str, key: str, audience: str) -> LedgerEvent:
+    """An email went to a role (`notices.py`); the key is what it was
+    about, so it goes once. No addresses."""
+    return LedgerEvent(NOTICE_SENT, {"kind": kind, "key": key, "audience": audience})
 
 
 def run_skipped(reason: str) -> LedgerEvent:

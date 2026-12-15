@@ -14,6 +14,7 @@ from mn_immunization.adapters.drive.delivery import GoogleDriveDelivery
 from mn_immunization.adapters.gcs.ledger import GcsRunLedger
 from mn_immunization.adapters.gcs.secrets import secret_reader
 from mn_immunization.adapters.gcs.storage import GcsObjectStore, get_storage_client
+from mn_immunization.adapters.gmail.notifier import GmailNotifier
 from mn_immunization.runtime.config import district_from_settings
 from mn_immunization.workflow.services import Clock, Services
 from mn_immunization.workflow.settings import Settings
@@ -34,4 +35,6 @@ def build_services(settings: Settings, clock: Clock = SYSTEM_CLOCK) -> Services:
         objects=GcsObjectStore(bucket),
         delivery=GoogleDriveDelivery(folder, secret) if folder else None,
         district=district_from_settings(settings, secret),
+        # The Drive folder's account sends; who to is a secret, read per send.
+        notifier=GmailNotifier(secret) if folder else None,
     )

@@ -14,6 +14,7 @@ from datetime import datetime
 from mn_immunization.workflow.ports import (
     Delivery,
     District,
+    Notifier,
     ObjectStore,
     RunLedger,
 )
@@ -37,3 +38,4 @@ class Services:
     objects: ObjectStore
     delivery: Delivery | None  # None: no delivery folder configured
     district: District
+    notifier: Notifier | None = None  # None: no import-queue emails

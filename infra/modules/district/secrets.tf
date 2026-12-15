@@ -10,6 +10,7 @@ resource "google_secret_manager_secret" "secrets" {
     "drive-refresh-token",
     "drive-client-id",
     "drive-client-secret",
+    "notification-recipients", # JSON: who gets import-queue emails
   ])
 
   project   = local.project_id

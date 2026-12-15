@@ -111,6 +111,7 @@ def list_schools(
                 id=str(row["id"]),
                 name=row["name"].strip().rstrip("."),
                 number=_state_school_number(row["mdeSchoolId"], row["districtId"]),
+                contact=((row.get("contact") or {}).get("email") or "").strip(),
             )
             for row in res.json()
             if row["allowBulkQuery"] and row["status"] == "A"

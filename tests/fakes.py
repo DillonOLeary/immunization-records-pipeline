@@ -140,6 +140,29 @@ class FakeDrive:
         return set(self.files)
 
 
+class FakeNotifier:
+    """A Notifier: records what it sent. An audience not in `configured`
+    has no one, so nothing is sent to it; `error` makes sending fail."""
+
+    def __init__(self, configured=("importers", "escalation", "nurses")):
+        self.configured = set(configured)
+        self.sent: list[dict] = []
+        self.error: Exception | None = None
+
+    def send(self, audience, subject, body, also_to=()) -> bool:
+        if self.error is not None:
+            raise self.error
+        if audience not in self.configured:
+            return False
+        self.sent.append(
+            {"audience": audience, "subject": subject, "body": body, "to": also_to}
+        )
+        return True
+
+    def kinds(self) -> list[str]:
+        return [s["subject"] for s in self.sent]
+
+
 class InMemoryRunLedger:
     """`history` is earlier runs' event envelopes, as recent_runs would
     read them from storage; `claims` maps each held key to its payload."""
