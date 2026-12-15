@@ -33,6 +33,8 @@ resource "google_project_service" "apis" {
     "artifactregistry.googleapis.com",
     "monitoring.googleapis.com",
     "logging.googleapis.com",
+    "drive.googleapis.com", # deliveries into the import folder
+    "gmail.googleapis.com", # import-queue emails
   ])
 
   project            = local.project_id
