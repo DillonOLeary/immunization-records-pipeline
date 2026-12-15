@@ -31,6 +31,7 @@ from mn_immunization.workflow.context import RunContext
 from mn_immunization.workflow.history import History
 from mn_immunization.workflow.known import commit_known as write_known
 from mn_immunization.workflow.known import load_known_records
+from mn_immunization.workflow.notices import in_working_hours
 from mn_immunization.workflow.periods import OpenPeriod, period_key
 from mn_immunization.workflow.ports import RunLedger
 from mn_immunization.workflow.runner import run_to_completion
@@ -156,13 +157,14 @@ def run_tick_cycle(services: Services, trigger: str = "scheduled") -> dict:
 def run_notify_cycle(services: Services, trigger: str = "scheduled") -> int:
     """Send the import-queue emails due now; returns how many went.
 
-    After every run and tick (so `ready` goes out with the delivery) and
-    on idle ticks (so reminders and `cleared` follow the folder within a
-    tick). A run of its own, written only if something is sent; never
+    After every run and tick, idle ones included, but only in working
+    hours: a delivery at 3 AM is announced at the first tick after 8. A run of its own, written only if something is sent; never
     raises, because an email must not fail the pipeline."""
     if services.notifier is None or services.delivery is None:
         return 0
     now = services.clock.now()
+    if not in_working_hours(now.astimezone(services.settings.time_zone)):
+        return 0
     ledger = services.new_ledger(new_run_id("notify", now))
     try:
         due = notify.notices_due(

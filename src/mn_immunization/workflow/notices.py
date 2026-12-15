@@ -14,7 +14,9 @@ delivered, and what was already sent, this decides who hears what:
 
 Messages describe the records, never the person; carry file names, counts,
 and dates, never PHI; and each goes once, keyed by the file it is about.
-Business days are Monday to Friday (holidays are not known here).
+Business days are Monday to Friday (holidays are not known here), and
+emails go only in working hours, so nothing lands at 3 AM or on a
+weekend; anything due waits for the next tick inside them.
 """
 
 from __future__ import annotations
@@ -60,6 +62,13 @@ def delivered_on(file_name: str) -> date | None:
 def stem(file_name: str) -> str:
     """One delivery's name: `2026-12-13_0318_new` for each of its parts."""
     return file_name.rsplit("_", 1)[0] if "-of-" in file_name else file_name
+
+
+WORKING_HOURS = range(8, 18)  # 8:00 to 17:59, district time
+
+
+def in_working_hours(local_now: datetime) -> bool:
+    return local_now.weekday() < 5 and local_now.hour in WORKING_HOURS
 
 
 def business_days_between(start: date, end: date) -> int:

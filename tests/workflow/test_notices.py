@@ -1,9 +1,13 @@
 """due_notices: which import-queue emails go out, and only once."""
 
 import string
-from datetime import date
+from datetime import date, datetime
 
-from mn_immunization.workflow.notices import business_days_between, due_notices
+from mn_immunization.workflow.notices import (
+    business_days_between,
+    due_notices,
+    in_working_hours,
+)
 
 FRI, MON, TUE, WED = (
     date(2026, 12, 11),
@@ -90,3 +94,11 @@ def test_no_message_carries_anything_but_names_counts_and_dates():
     for notice in notices:
         allowed = set("0123456789 \n,.:;'!-_()#") | set(string.ascii_letters)
         assert set(notice.body) <= allowed
+
+
+def test_emails_go_only_on_weekday_working_hours():
+    assert in_working_hours(datetime(2026, 12, 14, 9, 17))  # Monday
+    assert in_working_hours(datetime(2026, 12, 14, 17, 59))
+    assert not in_working_hours(datetime(2026, 12, 14, 3, 21))  # delivery tick
+    assert not in_working_hours(datetime(2026, 12, 14, 18, 17))
+    assert not in_working_hours(datetime(2026, 12, 12, 12, 0))  # Saturday

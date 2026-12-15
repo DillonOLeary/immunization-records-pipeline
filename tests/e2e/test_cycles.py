@@ -770,3 +770,13 @@ def test_a_failing_email_never_fails_the_pipeline(world, capsys):
     code, result = world.run("run", capsys)
     assert (code, result["status"]) == (0, "success")
     assert world.tick(capsys) == 0
+
+
+def test_out_of_hours_the_email_waits_for_the_next_tick_in_hours(world, capsys):
+    world.working_hours = False
+    world.run("run", capsys)  # delivers at night
+    assert world.notifier.sent == []
+
+    world.working_hours = True
+    world.tick(capsys)
+    assert kinds(world) == ["importers"]

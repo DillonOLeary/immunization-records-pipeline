@@ -28,6 +28,7 @@ import pytest
 from minnesota_immunization_mock.sample_data import CANARY_PHI
 
 import mn_immunization.runtime.job as job
+from mn_immunization.workflow import cycles
 from mn_immunization.adapters.gcs.ledger import (
     GcsRunLedger,
     read_recent_runs,
@@ -59,6 +60,7 @@ class World:
     drive: FakeDrive
     aisr: MockAisr
     notifier: FakeNotifier
+    working_hours: bool = True  # emails go only then; real time is not pinned
     setenv: Callable[[str, str], None]
     printed: list[str] = field(default_factory=list)
     last_run_id: str = ""
@@ -162,6 +164,7 @@ def world(monkeypatch, mock_aisr, caplog):
         notifier=FakeNotifier(),
         setenv=monkeypatch.setenv,
     )
+    monkeypatch.setattr(cycles, "in_working_hours", lambda now: w.working_hours)
     w.set_schools(["2542", "2543"])
     yield w
 
