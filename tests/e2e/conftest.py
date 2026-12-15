@@ -28,7 +28,6 @@ import pytest
 from minnesota_immunization_mock.sample_data import CANARY_PHI
 
 import mn_immunization.runtime.job as job
-from mn_immunization.workflow import cycles
 from mn_immunization.adapters.gcs.ledger import (
     GcsRunLedger,
     read_recent_runs,
@@ -36,6 +35,7 @@ from mn_immunization.adapters.gcs.ledger import (
 )
 from mn_immunization.adapters.gcs.storage import GcsObjectStore
 from mn_immunization.runtime.config import district_from_settings
+from mn_immunization.workflow import cycles
 from mn_immunization.workflow.layout import roster_path
 from mn_immunization.workflow.services import Clock, Services
 from mn_immunization.workflow.settings import Settings
@@ -60,8 +60,8 @@ class World:
     drive: FakeDrive
     aisr: MockAisr
     notifier: FakeNotifier
-    working_hours: bool = True  # emails go only then; real time is not pinned
     setenv: Callable[[str, str], None]
+    working_hours: bool = True  # emails go only then; real time is not pinned
     printed: list[str] = field(default_factory=list)
     last_run_id: str = ""
 

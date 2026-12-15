@@ -158,8 +158,9 @@ def run_notify_cycle(services: Services, trigger: str = "scheduled") -> int:
     """Send the import-queue emails due now; returns how many went.
 
     After every run and tick, idle ones included, but only in working
-    hours: a delivery at 3 AM is announced at the first tick after 8. A run of its own, written only if something is sent; never
-    raises, because an email must not fail the pipeline."""
+    hours: a delivery at 3 AM is announced at the first tick after 8. A
+    run of its own, written only if something is sent; never raises,
+    because an email must not fail the pipeline."""
     if services.notifier is None or services.delivery is None:
         return 0
     now = services.clock.now()
